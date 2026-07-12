@@ -1,0 +1,14 @@
+{
+  "path": ["mydb", "user:app"],
+  "content": {
+    "grants": ["SELECT", "INSERT"],
+    "risk": ["Medium"]
+  },
+  "labels": {
+    "component": "mysql",
+    "env": "prod"
+  },
+  "refs": [
+    { "relation": "configures", "target": "mydb/config:max_connections" }
+  ]
+}

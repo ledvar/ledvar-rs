@@ -1,0 +1,13 @@
+{
+  "path": ["tx", "3a1f9c0d7e2b48a6f5c1029384756abdfe0011223344556677889900aabbccdd"],
+  "content": {
+    "amount_btc": ["0.5"],
+    "block_height": ["840000"],
+    "fee_btc": ["0.00012"],
+    "inputs": ["bc1qsender0exampleaddr"],
+    "outputs": ["bc1qrecipient0exampleaddr", "bc1qchange0exampleaddr"]
+  },
+  "labels": {
+    "description": "fictitious transaction — example only"
+  }
+}

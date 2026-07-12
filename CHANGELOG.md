@@ -1,0 +1,45 @@
+# Changelog
+
+All notable changes to `ledvar-rs` (the `ledvar-core`, `ledvar-diff`, and `ledvar` crates, versioned
+in lock-step) are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/).
+This project uses pre-1.0 SemVer (`0.y.z`): the **minor** bumps for features or breaking changes,
+the **patch** for fixes.
+
+## [0.1.0] — unreleased
+
+First public release: the reference implementation of the Ledvar protocol (protocol version
+`0.1.x`, MAJOR 0).
+
+### Added
+- `ledvar-core` — the wire data model (`Snapshot`/`Node`/`Ref`), canonical content-addressed
+  hashing (hand-rolled, streaming — see `docs/canonical-hashing.md`), and well-formedness
+  (`validate`/`validate_node`). Dependencies: `serde` + `sha2` only. Also exposes
+  `canonical_json_string` — the SPEC §6.1 string encoding as a public helper, so higher layers
+  (e.g. an ecosystem canonicalising the non-hashed `labels`/`refs`) stay byte-identical without
+  re-implementing the escaping rules.
+- `ledvar-diff` — the optional companion standard (DIFF.md): `diff()`, the five exhaustive
+  `StateStatus` values, and the `DiffNode`/`DiffResult` representation types.
+- `ledvar` CLI — `validate`, `hash`, `diff`, `canon`, `schema`; input and output formats are
+  independent axes (`--in`/`--out`).
+- `conformance/` — golden vectors mirrored from the protocol repo (including the astral vectors
+  that pin code-point vs UTF-16 ordering, and every `reject-*` ill-formed case), with tests
+  reproducing every hash and `StateStatus`, plus `sync-check.sh` to keep them in sync.
+- CI — only the official `actions/checkout` runs with repo credentials; toolchain via `rustup` and
+  `cargo-audit` via `cargo install`. The check job covers the default build and `--all-features`;
+  a separate job runs `cargo audit`.
+
+### Design decisions
+- **Hashing never sees ill-formed input** (SPEC §9). `Node::identity_key`/`Node::content_hash`
+  validate the node and return `Result`; `ledvar_diff::diff` validates both snapshots and returns
+  `Result`. The guarantee lives in the library, not in caller discipline.
+- **YAML is opt-in** behind the `yaml` feature; the default build is JSON-only. Two reasons: the
+  maintained `serde_yaml_ng` pulls `unsafe-libyaml` (no unsafe/C in the default build), and YAML
+  1.1 coerces bare `no`/`yes`/`on`/`off` into booleans while every Ledvar value is a string
+  (SPEC §4.4) — quote bool-ish values. XML and Protocol Buffers are format-dispatch stubs until a
+  real consumer needs them.
+- **Strict parsing at the boundary**: duplicate object keys are rejected (not silently collapsed),
+  unknown fields are ignored as SPEC §9 requires, and `hash`/`canon` surface the real parse error
+  for malformed input.
+- **MSRV: Rust 1.96**, edition 2024.
+
+<!-- On release: replace "unreleased" with the tag date, e.g. `## [0.1.0] — 2026-07-10`. -->

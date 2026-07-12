@@ -1,0 +1,12 @@
+{
+  "path": ["vms", "i-0abc123"],
+  "content": {
+    "cpu": ["4"],
+    "mem_gb": ["16"],
+    "disk_gb": ["100"],
+    "cloud_tag": ["prod-api"]
+  },
+  "labels": {
+    "description": "provisioned for the Q3 migration"
+  }
+}

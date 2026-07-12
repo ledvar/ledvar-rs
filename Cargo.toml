@@ -1,0 +1,31 @@
+[workspace]
+resolver = "2"
+members = ["crates/ledvar-core", "crates/ledvar-diff", "crates/ledvar"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.96"
+license = "Apache-2.0"
+repository = "https://github.com/ledvar/ledvar-rs"
+readme = "README.md"
+
+# Lock-step versions across the three crates (see README).
+[workspace.dependencies]
+# Internal deps: keep these versions in LOCK-STEP with workspace.package.version above (the three
+# crates publish together). Bump both when you bump the workspace version.
+ledvar-core = { path = "crates/ledvar-core", version = "0.1.0" }
+ledvar-diff = { path = "crates/ledvar-diff", version = "0.1.0" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# Optional YAML support (behind the `yaml` feature of the `ledvar` crate). Uses the
+# maintained fork: the original `serde_yaml` is archived. NOTE: pulls `unsafe-libyaml`, so
+# it stays OUT of the default build — YAML is strictly opt-in.
+serde_yaml_ng = "0.10"
+sha2 = "0.11"
+clap = { version = "4", features = ["derive"] }
+anyhow = "1"
+
+[profile.release]
+lto = true
+codegen-units = 1

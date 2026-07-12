@@ -1,0 +1,1 @@
+{"protocol_version":"0.1.0","origin_id":"db.example.internal","provider_name":"mysql","timestamp":1718800000,"tree":[{"path":["x"],"content":{"a":["v"]}},{"path":["x"],"content":{"b":["w"]}}]}

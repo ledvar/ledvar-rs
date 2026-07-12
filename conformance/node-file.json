@@ -1,0 +1,11 @@
+{
+  "path": ["etc", "ssh", "sshd_config"],
+  "content": {
+    "mode": ["0600"],
+    "owner": ["root"],
+    "group": ["root"]
+  },
+  "labels": {
+    "description": "SSH daemon config — must stay 0600 root:root"
+  }
+}

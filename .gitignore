@@ -1,0 +1,10 @@
+# Rust build output
+/target
+
+# Portuguese review mirrors — validation aid only, never published.
+*-ptbr.md
+
+# OS / editor cruft
+.DS_Store
+*.swp
+*.zip

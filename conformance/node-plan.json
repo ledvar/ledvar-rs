@@ -1,0 +1,9 @@
+{
+  "path": ["billing", "subscription:acme"],
+  "content": {
+    "plan": ["pro"],
+    "seats": ["25"],
+    "features": ["sso", "api", "audit-log"],
+    "status": ["active"]
+  }
+}

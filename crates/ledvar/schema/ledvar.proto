@@ -1,0 +1,45 @@
+// NON-NORMATIVE illustration.
+//
+// This is ONE way to carry the Ledvar data model over Protocol Buffers / gRPC.
+// It is an example, not part of the protocol: the protocol is encoding-agnostic
+// (SPEC.md section 8). The only mandated encoding is the canonical form used for
+// hashing (SPEC.md section 6), which is independent of this .proto.
+//
+// Note protobuf maps cannot have a "set" value, so a repeated field models the set;
+// an implementation sorts + de-duplicates it before hashing.
+
+syntax = "proto3";
+
+package ledvar.v0;
+
+message Snapshot {
+  string protocol_version = 1;
+  string origin_id = 2;
+  string provider_name = 3;
+  int64 timestamp = 4;
+  optional string fingerprint = 5;
+  optional string parent_origin_id = 6;
+  map<string, string> labels = 7;
+  repeated Node tree = 8;
+}
+
+message Node {
+  repeated string path = 1;            // identity (ordered)
+  repeated Attribute content = 2;      // attributes (each value is a set)
+  map<string, string> labels = 3;      // annotation, never hashed
+  repeated Ref refs = 4;               // annotation, never hashed
+}
+
+message Attribute {
+  string key = 1;
+  ValueSet value = 2;
+}
+
+message ValueSet {
+  repeated string item = 1;            // sorted + de-duplicated before hashing
+}
+
+message Ref {
+  string relation = 1;
+  string target = 2;
+}

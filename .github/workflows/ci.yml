@@ -1,0 +1,43 @@
+# CI for ledvar-rs. Deliberately minimal on third-party actions: only the official
+# `actions/checkout` runs with repo credentials; the toolchain comes from rustup and
+# cargo-audit is installed with `cargo install` (see CHANGELOG "CI").
+name: CI
+
+on:
+  # Only two triggers, so the gate never runs twice for the same change:
+  pull_request: # the gate — runs on PR open and on every push to the PR branch. A `pull_request`
+  # event tests the MERGE RESULT (base + head), so it already validates what `main` becomes; there is
+  # NO separate push-on-main run, which is what used to double up (once at PR open, again at merge).
+  workflow_call: # release.yml reuses this exact gate (check + audit) before it builds on a tag.
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install toolchain
+        run: rustup toolchain install stable --profile minimal --component rustfmt,clippy && rustup default stable
+      - name: Format
+        run: cargo fmt --check
+      - name: Clippy (default features)
+        run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: Clippy (all features)
+        run: cargo clippy --workspace --all-targets --all-features -- -D warnings
+      - name: Test (default features)
+        run: cargo test --workspace
+      - name: Test (all features)
+        run: cargo test --workspace --all-features
+
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install toolchain
+        run: rustup toolchain install stable --profile minimal && rustup default stable
+      - name: Install cargo-audit
+        run: cargo install cargo-audit --locked
+      - name: Audit
+        run: cargo audit

@@ -1,0 +1,45 @@
+{
+  "_comment": "Golden vectors mirrored from the protocol repo (ledvar/examples/CONFORMANCE.md). Any conforming implementation MUST reproduce these exactly. The .json node/snapshot files alongside this one are copies of the protocol repo's; keep them in sync with ./sync-check.sh (--write to copy, no args to verify). This index (hashes) is maintained here. INTERIM: this is a manual copy for now — after launch, once the protocol's conformance vectors are published on crates.io, this copied directory is removed and the vectors are consumed from that crate instead (single source of truth, no manual sync).",
+  "nodes": [
+    { "file": "node-mysql.json", "identity_key": "8e303e0e8139ff7d377e0eaf9097e2790071f9914bc7cf8b28020bb98a3cca95", "content_hash": "296190489d577d410f0f7fa09dfa24660722227fe405daaf621f4e2666bf370f" },
+    { "file": "node-vm.json",    "identity_key": "d72ab71ebdd1b5ff01554e6a74f3c3ccc175b013e292aa92d6ddcc1fbb3099cb", "content_hash": "d3922e9e2c770bade05c43f03231b9a179e4651e17b4da713a6c16de8e6a1bb9" },
+    { "file": "node-dir.json",   "identity_key": "d3764b2450fc1f3105851905fdcd3cff67bf3a2e481563abbb98940bf2216a9a", "content_hash": "a7309373916001839ac16a8b292ac5e4ba3496d7fb33f2098918c85f93b0ed6a" },
+    { "file": "node-file.json",  "identity_key": "e47d6f8804bbe4c85dcbdabb2e93781bd95a0b39c36cc142b27cc24a28926227", "content_hash": "8f15398b00de26622d255b3bfcf1ed79afc46308e80cfaa06c00d81af8640a82" },
+    { "file": "node-btc.json",   "identity_key": "49a22f9cc0d6781b8847bfb9700109cd9ef279b77ae9621e5774e45508300924", "content_hash": "153bce97fc1489cb45601409acf891044615471eb9b33aa2397265594bc3280b" },
+    { "file": "node-product.json", "identity_key": "40b6af8764108d36606126606c42d3e396a9e0778d7ad6a38e6bdc5804f6ad0c", "content_hash": "63c1529881beb90df3a9865bea9cafe9bf1b4701932e0aa22ce980b7a387c5a2" },
+    { "file": "node-dns.json",     "identity_key": "a9bb35993049f79e5b23011af42c18a79aa833bece3925d4dc03e74f93ad17fc", "content_hash": "db72019768e0d16335e6cbe7926d1cdfac7832ef9a3142e25bcd572d3990e9ed" },
+    { "file": "node-plan.json",    "identity_key": "b4be902462c4d755f8d99d759a5721cdefb9324b865aba5d1950758d112f6cae", "content_hash": "84cf1f43a93bb25804cd70937f7f442c90617a1de641cdc0f974114973bac454" },
+    { "file": "node-astral.json",      "identity_key": "a6d2ade555180d7ceb19a5ae765fae0d091d398b555d70917c4fd9ca880b63bc", "content_hash": "3706a81fedc9a9bcf46139e9a71eee09cd01f0dbf028dbb3ccd2479bf58f3f87" },
+    { "file": "node-astral-keys.json", "identity_key": "5bf99ec92954653d469821863a057cfc7994d9e44589bbc0719b7f1594262985", "content_hash": "c224a9bb341df29ad9e4613f0f53e4788b38b0d1233bf94626c887f30fc3870e" },
+    { "file": "node-escaping.json",    "identity_key": "8cb6035133edf13224e5ec5557cf0f0c653f651c4fb9f8c069fb5b6485458597", "content_hash": "92bb41957314b17191bee0d949d75bcceaeb6b937071c5b30d82c0147b356bfd" }
+  ],
+  "empty_content_hash": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+  "snapshots": [
+    {
+      "file": "snapshot-a.json",
+      "nodes": [
+        { "path": ["mydb", "user:app"],                "identity_key": "8e303e0e8139ff7d377e0eaf9097e2790071f9914bc7cf8b28020bb98a3cca95", "content_hash": "296190489d577d410f0f7fa09dfa24660722227fe405daaf621f4e2666bf370f" },
+        { "path": ["mydb", "user:readonly"],           "identity_key": "ec436ecae3905f435d58dedd58567bc836e746b787cab61f115ff033a0486b4c", "content_hash": "a9637b4fa8419a1f4c3b3292d27ad3bb20f14c9bcfce08895b89ce95e346cbec" },
+        { "path": ["mydb", "config:max_connections"],  "identity_key": "4b5e58f4fe2553d0edda6fabeeee90856d4e51a7760c6897f4614dcf0409e0b4", "content_hash": "efac8341a6f17322752a261ec982e30878092148d3ec32ccdb361bccee327fcb" }
+      ]
+    },
+    {
+      "file": "snapshot-b.json",
+      "nodes": [
+        { "path": ["mydb", "user:app"],                "identity_key": "8e303e0e8139ff7d377e0eaf9097e2790071f9914bc7cf8b28020bb98a3cca95", "content_hash": "a4ea211a06fa7e83010d7cb71c77ca48d050f897b103787cb9ee09da2d978ddc" },
+        { "path": ["mydb", "config:max_connections"],  "identity_key": "4b5e58f4fe2553d0edda6fabeeee90856d4e51a7760c6897f4614dcf0409e0b4", "content_hash": "efac8341a6f17322752a261ec982e30878092148d3ec32ccdb361bccee327fcb" },
+        { "path": ["mydb", "user:backup"],             "identity_key": "4cc4295c7e90074633e404c0568526ce1ef0f089664d1e7b33967f699acaae20", "content_hash": "67ba98a9f6787512be60a730792592b3f677bee0b448c190370227fc84db28cf" }
+      ]
+    }
+  ],
+  "diff": {
+    "previous": "snapshot-a.json",
+    "current": "snapshot-b.json",
+    "statuses": [
+      { "path": ["mydb", "user:app"], "status": "Modified" },
+      { "path": ["mydb", "config:max_connections"], "status": "Unchanged" },
+      { "path": ["mydb", "user:backup"], "status": "Added" },
+      { "path": ["mydb", "user:readonly"], "status": "Removed" }
+    ]
+  }
+}

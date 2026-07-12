@@ -1,0 +1,20 @@
+{
+  "protocol_version": "0.1.0",
+  "origin_id": "db.example.internal",
+  "provider_name": "mysql",
+  "timestamp": 1718886400,
+  "tree": [
+    {
+      "path": ["mydb", "user:app"],
+      "content": { "grants": ["SELECT", "INSERT", "DROP"], "risk": ["High"] }
+    },
+    {
+      "path": ["mydb", "config:max_connections"],
+      "content": { "value": ["200"] }
+    },
+    {
+      "path": ["mydb", "user:backup"],
+      "content": { "grants": ["SELECT", "LOCK TABLES"], "risk": ["Low"] }
+    }
+  ]
+}

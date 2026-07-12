@@ -1,0 +1,7 @@
+{
+  "path": ["catalog", "sku:AX-42"],
+  "content": {
+    "tags": ["sale", "featured", "sale"],
+    "price_brl": ["149.90"]
+  }
+}

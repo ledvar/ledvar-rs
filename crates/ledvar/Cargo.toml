@@ -1,0 +1,46 @@
+[package]
+name = "ledvar"
+description = "Command-line tool for the Ledvar protocol: validate, hash, diff, canon and schema."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+readme.workspace = true
+categories = ["command-line-utilities"]
+# The integration tests read the workspace-level `conformance/` vectors, which do not ship in the
+# package — keep them out so `cargo test` on the published crate does not fail.
+exclude = ["tests"]
+keywords = ["ledvar", "protocol", "diff", "drift", "cli"]
+
+# docs.rs builds the default features unless told otherwise. This crate has the optional `yaml`
+# feature, so build the docs with everything on — nothing feature-gated is hidden on docs.rs.
+[package.metadata.docs.rs]
+all-features = true
+
+[[bin]]
+name = "ledvar"
+path = "src/main.rs"
+
+[dependencies]
+ledvar-core = { workspace = true }
+ledvar-diff = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+# YAML is optional: the default build is JSON-only, so the archived-`serde_yaml` lineage's
+# `unsafe-libyaml` is not linked unless explicitly requested.
+serde_yaml_ng = { workspace = true, optional = true }
+clap = { workspace = true }
+anyhow = { workspace = true }
+
+[features]
+# Opt-in YAML input/output for the CLI (`--in yaml` / `--out yaml`). Off by default — do NOT flip it on
+# by default: (1) it pulls unsafe-libyaml (no unsafe/C in the default build), and (2) YAML 1.1 coerces
+# bare no/yes/on/off/true into booleans, but all Ledvar values are strings (SPEC §4.4) — an unquoted
+# value would change its hash. Enable it deliberately, and quote bool-ish values. See README.
+yaml = ["dep:serde_yaml_ng"]
+
+# Embeds the Windows .exe icon (assets/app-icon.ico) via build.rs. Windows host only — the build
+# script is a no-op elsewhere, so Linux/macOS builds don't pull or run this.
+[target.'cfg(windows)'.build-dependencies]
+winresource = "0.1"

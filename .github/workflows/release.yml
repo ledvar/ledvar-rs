@@ -1,0 +1,233 @@
+# Release builds for ledvar-rs. Triggered by pushing a tag `v*`. Builds the `ledvar` CLI per platform:
+#   - Linux: STATIC musl binaries (x86_64, aarch64) — one artifact per arch that runs on ANY distro
+#     (Alpine, Debian, RHEL, Arch…), no glibc dependency. Packaged as .tar.gz.
+#   - Windows: x86_64 (MSVC). Packaged as .zip (what Windows users expect), binary `ledvar.exe`.
+#   - macOS: aarch64 (Apple Silicon) + x86_64 (Intel). Packaged as .tar.gz.
+# Default features only (JSON; pure Rust, no unsafe/C) — YAML is opt-in and left out of the artifact.
+#
+# Every target builds NATIVELY on a runner of its arch (no cross, no QEMU) — including macOS x86_64 on
+# the `macos-15-intel` runner — so each binary also RUNS the conformance test on its own platform:
+# valid vectors must hash byte-identically, and every ill-formed vector must be refused. That is how a
+# platform-specific bug (a wrong hash on one arch, a missing runtime) gets caught before publishing.
+# Same minimal-third-party stance as ci.yml: only the official `actions/checkout` gets credentials;
+# the release is created/uploaded with the official `gh` CLI (pre-installed) using the built-in token.
+#
+# GATE: every build needs the full CI gate (check + audit) — the same `ci.yml`, reused — so a tag
+# NEVER publishes a binary on a red test or a vulnerable dependency.
+#
+# DRAFT: one `draft` job creates the release up front and the builds only upload into it — a draft is
+# not bound to its tag until published, so parallel `gh release create` calls would each spawn their
+# own draft and scatter the binaries across them.
+#
+# The release is created as a DRAFT, not published. The maintainer downloads the artifacts,
+# signs them locally with GPG (the private key never touches CI), uploads the .asc signatures, and
+# only then hits Publish. Two things fall out of that: the release is never public without its
+# signatures, and it can be frozen by GitHub's "release immutability" the moment it goes live — so a
+# published release can never be tampered with afterwards, not even by a compromised account.
+name: release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write # create the GitHub Release and upload artifacts
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  # The release gate: run the exact same CI (check + audit) as on a normal push/PR. `build` needs it,
+  # so nothing is compiled or published unless fmt/clippy/tests pass AND cargo audit is clean.
+  ci:
+    uses: ./.github/workflows/ci.yml
+
+  # Create the draft ONCE, before any build, so the build jobs only ever upload into it.
+  #
+  # They must not create it themselves: a PUBLISHED release is unique per tag (so a racing `gh release
+  # create` just loses harmlessly and everyone uploads into the same release), but a DRAFT is not bound
+  # to its tag until it is published — GitHub happily accepts several drafts carrying the same tag name.
+  # Five build jobs racing to create one would therefore end up with five separate drafts, each holding
+  # a slice of the binaries. Serialising the creation here removes the race entirely.
+  draft:
+    needs: ci
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Create the draft release (idempotent)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          # A SemVer pre-release tag (has a hyphen, e.g. v0.1.0-test1) is marked as a pre-release.
+          PRERELEASE=""
+          case "$TAG" in *-*) PRERELEASE="--prerelease" ;; esac
+          if gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then
+            echo "release $TAG already exists — reusing it"
+          else
+            gh release create "$TAG" --repo "$REPO" --title "$TAG" \
+              --notes "See CHANGELOG.md." --draft $PRERELEASE
+          fi
+
+  build-linux:
+    needs: draft
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: x86_64-unknown-linux-musl
+            runner: ubuntu-24.04
+          - target: aarch64-unknown-linux-musl
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install toolchain + musl target
+        run: |
+          rustup toolchain install stable --profile minimal && rustup default stable
+          rustup target add ${{ matrix.target }}
+
+      - name: Install musl linker
+        run: sudo apt-get update && sudo apt-get install -y musl-tools
+
+      - name: Build (static, default features)
+        run: cargo build --release --locked -p ledvar --target ${{ matrix.target }}
+
+      - name: Conformance test (native — valid vectors hash correctly, invalid ones are refused)
+        run: |
+          set -euo pipefail
+          BIN="target/${{ matrix.target }}/release/ledvar"
+          "$BIN" --version
+          # VALID — byte-identical hashes on THIS platform (the whole point of the protocol)
+          out="$("$BIN" hash conformance/node-mysql.json -o json)"
+          echo "$out" | grep -q '8e303e0e8139ff7d377e0eaf9097e2790071f9914bc7cf8b28020bb98a3cca95' || { echo "identity_key mismatch"; exit 1; }
+          echo "$out" | grep -q '296190489d577d410f0f7fa09dfa24660722227fe405daaf621f4e2666bf370f' || { echo "content_hash mismatch"; exit 1; }
+          "$BIN" validate conformance/snapshot-a.json
+          "$BIN" diff conformance/snapshot-a.json conformance/snapshot-b.json -o json | grep -q '"Modified"'
+          # INVALID — every ill-formed vector MUST be refused (non-zero exit)
+          for f in conformance/reject-*.json; do
+            if "$BIN" hash "$f" >/dev/null 2>&1; then echo "FAIL: $f was accepted — must be rejected"; exit 1; fi
+          done
+          echo "conformance OK on ${{ matrix.target }}"
+
+      - name: Package
+        run: |
+          set -euo pipefail
+          NAME="ledvar-${{ github.ref_name }}-${{ matrix.target }}"
+          mkdir "$NAME"
+          cp "target/${{ matrix.target }}/release/ledvar" "$NAME/"
+          cp README.md LICENSE NOTICE CHANGELOG.md "$NAME/"
+          tar czf "${NAME}.tar.gz" "$NAME"
+          sha256sum "${NAME}.tar.gz" > "${NAME}.tar.gz.sha256"
+
+      - name: Upload into the draft release (created by the `draft` job)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: gh release upload "$TAG" ./*.tar.gz ./*.tar.gz.sha256 --clobber
+
+  build-windows:
+    needs: draft
+    runs-on: windows-latest
+    env:
+      TARGET: x86_64-pc-windows-msvc
+    defaults:
+      run:
+        shell: bash # git-bash: reuse the same tar-free tooling (sha256sum, gh); 7z is pre-installed.
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install toolchain + target
+        run: |
+          rustup toolchain install stable --profile minimal && rustup default stable
+          rustup target add "$TARGET"
+
+      - name: Build (default features)
+        run: cargo build --release --locked -p ledvar --target "$TARGET"
+
+      - name: Conformance test (native — valid vectors hash correctly, invalid ones are refused)
+        run: |
+          set -euo pipefail
+          BIN="target/$TARGET/release/ledvar.exe"
+          "$BIN" --version
+          out="$("$BIN" hash conformance/node-mysql.json -o json)"
+          echo "$out" | grep -q '8e303e0e8139ff7d377e0eaf9097e2790071f9914bc7cf8b28020bb98a3cca95' || { echo "identity_key mismatch"; exit 1; }
+          echo "$out" | grep -q '296190489d577d410f0f7fa09dfa24660722227fe405daaf621f4e2666bf370f' || { echo "content_hash mismatch"; exit 1; }
+          "$BIN" validate conformance/snapshot-a.json
+          "$BIN" diff conformance/snapshot-a.json conformance/snapshot-b.json -o json | grep -q '"Modified"'
+          for f in conformance/reject-*.json; do
+            if "$BIN" hash "$f" >/dev/null 2>&1; then echo "FAIL: $f was accepted — must be rejected"; exit 1; fi
+          done
+          echo "conformance OK on $TARGET"
+
+      - name: Package (zip)
+        run: |
+          set -euo pipefail
+          NAME="ledvar-${GITHUB_REF_NAME}-$TARGET"
+          mkdir "$NAME"
+          cp "target/$TARGET/release/ledvar.exe" "$NAME/"
+          cp README.md LICENSE NOTICE CHANGELOG.md "$NAME/"
+          7z a "${NAME}.zip" "$NAME" >/dev/null
+          sha256sum "${NAME}.zip" > "${NAME}.zip.sha256"
+
+      - name: Upload into the draft release (created by the `draft` job)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: gh release upload "$TAG" ./*.zip ./*.zip.sha256 --clobber
+
+  build-macos:
+    needs: draft
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: aarch64-apple-darwin
+            runner: macos-latest # Apple Silicon (native)
+          - target: x86_64-apple-darwin
+            runner: macos-15-intel # Intel — the last Intel image; native, so the tests actually run
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install toolchain + target
+        run: |
+          rustup toolchain install stable --profile minimal && rustup default stable
+          rustup target add "${{ matrix.target }}"
+
+      - name: Build (default features)
+        run: cargo build --release --locked -p ledvar --target "${{ matrix.target }}"
+
+      - name: Conformance test (native — valid vectors hash correctly, invalid ones are refused)
+        run: |
+          set -euo pipefail
+          BIN="target/${{ matrix.target }}/release/ledvar"
+          "$BIN" --version
+          out="$("$BIN" hash conformance/node-mysql.json -o json)"
+          echo "$out" | grep -q '8e303e0e8139ff7d377e0eaf9097e2790071f9914bc7cf8b28020bb98a3cca95' || { echo "identity_key mismatch"; exit 1; }
+          echo "$out" | grep -q '296190489d577d410f0f7fa09dfa24660722227fe405daaf621f4e2666bf370f' || { echo "content_hash mismatch"; exit 1; }
+          "$BIN" validate conformance/snapshot-a.json
+          "$BIN" diff conformance/snapshot-a.json conformance/snapshot-b.json -o json | grep -q '"Modified"'
+          for f in conformance/reject-*.json; do
+            if "$BIN" hash "$f" >/dev/null 2>&1; then echo "FAIL: $f was accepted — must be rejected"; exit 1; fi
+          done
+          echo "conformance OK on ${{ matrix.target }}"
+
+      - name: Package
+        run: |
+          set -euo pipefail
+          NAME="ledvar-${GITHUB_REF_NAME}-${{ matrix.target }}"
+          mkdir "$NAME"
+          cp "target/${{ matrix.target }}/release/ledvar" "$NAME/"
+          cp README.md LICENSE NOTICE CHANGELOG.md "$NAME/"
+          tar czf "${NAME}.tar.gz" "$NAME"
+          shasum -a 256 "${NAME}.tar.gz" > "${NAME}.tar.gz.sha256" # macOS has no sha256sum; shasum matches its format
+
+      - name: Upload into the draft release (created by the `draft` job)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: gh release upload "$TAG" ./*.tar.gz ./*.tar.gz.sha256 --clobber

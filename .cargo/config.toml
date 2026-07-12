@@ -1,0 +1,5 @@
+# Statically link the MSVC C runtime into the Windows executable, so the .exe runs on a clean machine
+# with no VC++ Redistributable installed (otherwise it fails at launch with
+# "VCRUNTIME140.dll was not found"). Windows-msvc only — Linux/macOS builds are unaffected.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]

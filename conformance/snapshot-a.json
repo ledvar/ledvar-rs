@@ -1,0 +1,20 @@
+{
+  "protocol_version": "0.1.0",
+  "origin_id": "db.example.internal",
+  "provider_name": "mysql",
+  "timestamp": 1718800000,
+  "tree": [
+    {
+      "path": ["mydb", "user:app"],
+      "content": { "grants": ["SELECT", "INSERT"], "risk": ["Medium"] }
+    },
+    {
+      "path": ["mydb", "user:readonly"],
+      "content": { "grants": ["SELECT"], "risk": ["Low"] }
+    },
+    {
+      "path": ["mydb", "config:max_connections"],
+      "content": { "value": ["200"] }
+    }
+  ]
+}
