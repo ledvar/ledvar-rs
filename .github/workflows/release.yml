@@ -64,11 +64,15 @@ jobs:
           # A SemVer pre-release tag (has a hyphen, e.g. v0.1.0-test1) is marked as a pre-release.
           PRERELEASE=""
           case "$TAG" in *-*) PRERELEASE="--prerelease" ;; esac
+          # The notes are a PLACEHOLDER, written over by hand before publishing. The release page is
+          # the first thing a stranger sees while holding a binary they cannot yet trust — it is where
+          # the verification steps belong, not a pointer to some other file. Notes stay editable even
+          # after publishing (immutability freezes the assets, not the text).
           if gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then
             echo "release $TAG already exists — reusing it"
           else
-            gh release create "$TAG" --repo "$REPO" --title "$TAG" \
-              --notes "See CHANGELOG.md." --draft $PRERELEASE
+            gh release create "$TAG" --repo "$REPO" --title "$TAG" --draft $PRERELEASE \
+              --notes "_(placeholder — write the notes before publishing: what changed, the downloads, and how to verify the signatures. See CHANGELOG.md.)_"
           fi
 
   build-linux:
