@@ -5,7 +5,7 @@ in lock-step) are documented here. The format follows [Keep a Changelog](https:/
 This project uses pre-1.0 SemVer (`0.y.z`): the **minor** bumps for features or breaking changes,
 the **patch** for fixes.
 
-## [0.1.0] — unreleased
+## [0.1.0] — 2026-07-12
 
 First public release: the reference implementation of the Ledvar protocol (protocol version
 `0.1.x`, MAJOR 0).
@@ -42,4 +42,3 @@ First public release: the reference implementation of the Ledvar protocol (proto
   for malformed input.
 - **MSRV: Rust 1.96**, edition 2024.
 
-<!-- On release: replace "unreleased" with the tag date, e.g. `## [0.1.0] — 2026-07-10`. -->
