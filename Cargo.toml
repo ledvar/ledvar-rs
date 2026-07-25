@@ -8,6 +8,7 @@ edition = "2024"
 rust-version = "1.96"
 license = "Apache-2.0"
 repository = "https://github.com/ledvar/ledvar-rs"
+homepage = "https://ledvar.org"
 readme = "README.md"
 
 # Lock-step versions across the three crates (see README).

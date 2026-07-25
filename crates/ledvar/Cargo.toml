@@ -6,6 +6,7 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
+homepage.workspace = true
 readme.workspace = true
 categories = ["command-line-utilities"]
 # The integration tests read the workspace-level `conformance/` vectors, which do not ship in the
