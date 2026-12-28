@@ -173,10 +173,9 @@ differs per platform: the Windows binary links crates the Linux one does not.
 # verify it exactly like the binary — same key, same steps
 gpg --verify ledvar-v0.1.1-x86_64-unknown-linux-musl.cdx.json.asc \
              ledvar-v0.1.1-x86_64-unknown-linux-musl.cdx.json
-
-# then hand it to the scanner you already use, for example
-grype sbom:ledvar-v0.1.1-x86_64-unknown-linux-musl.cdx.json
 ```
+
+Then hand it to the vulnerability or licence scanner you already use.
 
 What the signature on it means, and what it does not:
 
