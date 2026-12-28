@@ -123,6 +123,9 @@ when it isn't checked out beside this repo.
 
 ## Verifying a release
 
+Prebuilt binaries are published for Linux (x86_64 and aarch64, static), Windows (x86_64) and macOS
+(Apple Silicon). Anywhere else — an Intel Mac included — `cargo install ledvar` builds it from source.
+
 Every release file ships with two companion files: a `.sha256` and a `.asc`. They answer different
 questions, and only one of them protects you from an attacker.
 

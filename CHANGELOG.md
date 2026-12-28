@@ -16,6 +16,10 @@ the **patch** for fixes.
   package would ship without either file.
 
 ### Added
+- **A release can only be cut from `main`.** The release workflow is triggered by a tag, and a tag
+  trigger does not look at branches: a `v*` tag on a work branch would have built and drafted a
+  release from code that never went through a pull request. The workflow now stops, before anything
+  is compiled, unless the tagged commit is on the default branch.
 - **A signed SBOM with every release binary.** Each archive now comes with
   `ledvar-<version>-<target>.cdx.json` — CycloneDX JSON listing every crate linked into that binary,
   with version, source SHA-256 and licence — plus its own `.sha256`, and it is signed locally like
@@ -30,6 +34,11 @@ the **patch** for fixes.
   than crates.io: a sibling directory, a git URL or a `[patch]`. It asks Cargo where each dependency
   is actually resolved from, so `Cargo.toml` and `Cargo.lock` are both covered. `main` is reached only
   through a pull request, so nothing that builds only on one machine can land there.
+
+### Removed
+- **The prebuilt macOS Intel binary (`x86_64-apple-darwin`).** Apple no longer makes Intel Macs, and
+  the hosted Intel runner is the scarce one: a whole release, signatures included, sat waiting in its
+  queue alone. `cargo install ledvar` builds it from source on an Intel Mac. The crates themselves are unaffected: this is about which binaries a release carries.
 
 ### Security
 - `Cargo.lock` refreshed: `serde_json` 1.0.150 → 1.0.157, clearing RUSTSEC-2026-0649,
