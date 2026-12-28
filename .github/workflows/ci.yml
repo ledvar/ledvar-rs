@@ -31,6 +31,36 @@ jobs:
       - name: Test (all features)
         run: cargo test --workspace --all-features
 
+  # Every published crate must carry the licence text. `cargo publish` packages only the crate's own
+  # directory, so the workspace-root LICENSE/NOTICE never travel on their own. The root files are
+  # the single source of truth; each crate holds a committed copy, and this job fails when a copy
+  # drifts from the root or when a crate's package would ship without either file.
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install toolchain
+        run: rustup toolchain install stable --profile minimal && rustup default stable
+      - name: Licence files match the root and ship in every crate
+        run: |
+          failed=0
+          for crate in ledvar-core ledvar-diff ledvar; do
+            for file in LICENSE NOTICE; do
+              if ! cmp -s "$file" "crates/$crate/$file"; then
+                echo "::error::crates/$crate/$file is missing or differs from the root $file"
+                failed=1
+              fi
+            done
+            listing=$(cargo package --list -p "$crate")
+            for file in LICENSE NOTICE; do
+              if ! printf '%s\n' "$listing" | grep -qx "$file"; then
+                echo "::error::the $crate package does not include $file"
+                failed=1
+              fi
+            done
+          done
+          exit "$failed"
+
   audit:
     runs-on: ubuntu-latest
     steps:
