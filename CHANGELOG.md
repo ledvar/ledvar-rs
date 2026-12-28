@@ -16,6 +16,9 @@ the **patch** for fixes.
   package would ship without either file.
 
 ### Added
+- **`RELEASING.md`** — the release steps, in order: the pull request, the rehearsal with a pre-release
+  tag, publishing the crates, tagging, signing the binaries and the SBOMs locally, publishing the
+  release. Written down so that no release depends on anyone's memory.
 - **A release can only be cut from `main`.** The release workflow is triggered by a tag, and a tag
   trigger does not look at branches: a `v*` tag on a work branch would have built and drafted a
   release from code that never went through a pull request. The workflow now stops, before anything
@@ -36,9 +39,9 @@ the **patch** for fixes.
   through a pull request, so nothing that builds only on one machine can land there.
 
 ### Removed
-- **The prebuilt macOS Intel binary (`x86_64-apple-darwin`).** Apple no longer makes Intel Macs, and
-  the hosted Intel runner is the scarce one: a whole release, signatures included, sat waiting in its
-  queue alone. `cargo install ledvar` builds it from source on an Intel Mac. The crates themselves are unaffected: this is about which binaries a release carries.
+- **The prebuilt macOS Intel binary (`x86_64-apple-darwin`).** The platform is discontinued:
+  Apple sold its last Intel Mac in June 2023, and macOS Tahoe (2025) is the last macOS that runs on
+  one. `cargo install ledvar` builds it from source on an Intel Mac. The crates themselves are unaffected: this is about which binaries a release carries.
 
 ### Security
 - `Cargo.lock` refreshed: `serde_json` 1.0.150 → 1.0.157, clearing RUSTSEC-2026-0649,
