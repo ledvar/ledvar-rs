@@ -31,6 +31,81 @@ jobs:
       - name: Test (all features)
         run: cargo test --workspace --all-features
 
+  # Every published crate must carry the licence text. `cargo publish` packages only the crate's own
+  # directory, so the workspace-root LICENSE/NOTICE never travel on their own. The root files are
+  # the single source of truth; each crate holds a committed copy, and this job fails when a copy
+  # drifts from the root or when a crate's package would ship without either file.
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install toolchain
+        run: rustup toolchain install stable --profile minimal && rustup default stable
+      - name: Licence files match the root and ship in every crate
+        run: |
+          failed=0
+          for crate in ledvar-core ledvar-diff ledvar; do
+            for file in LICENSE NOTICE; do
+              if ! cmp -s "$file" "crates/$crate/$file"; then
+                echo "::error::crates/$crate/$file is missing or differs from the root $file"
+                failed=1
+              fi
+            done
+            listing=$(cargo package --list -p "$crate")
+            for file in LICENSE NOTICE; do
+              if ! printf '%s\n' "$listing" | grep -qx "$file"; then
+                echo "::error::the $crate package does not include $file"
+                failed=1
+              fi
+            done
+          done
+          exit "$failed"
+
+  # `rust-version` in Cargo.toml is a promise to users: the crate builds on that compiler. Nothing
+  # verified it — the gate above runs `stable`, which satisfies the promise by coincidence for as long
+  # as stable happens to be that version, and stops verifying anything the moment it moves. The MSRV is
+  # read from Cargo.toml rather than repeated here, so bumping the declaration moves the gate with it
+  # and the two can never drift apart.
+  msrv:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install the declared MSRV
+        run: |
+          MSRV=$(grep -m1 '^rust-version' Cargo.toml | cut -d'"' -f2)
+          echo "Declared MSRV: $MSRV"
+          rustup toolchain install "$MSRV" --profile minimal && rustup default "$MSRV"
+      - name: Check
+        # `--all-targets` so the tests must compile too: a contributor on the MSRV has to be able to
+        # work on the crate, not just depend on it.
+        run: cargo check --locked --workspace --all-targets --all-features
+
+  # What reaches `main` depends on published crates and on nothing else. A dependency taken from a
+  # sibling directory, a git URL or a `[patch]` builds on the machine that has it and nowhere else —
+  # and a crate cannot be published with one. Cargo is asked where every dependency actually comes
+  # from, so this catches all three forms, in `Cargo.toml` and in `Cargo.lock` alike.
+  registry-only:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install toolchain
+        run: rustup toolchain install stable --profile minimal && rustup default stable
+      - name: Every dependency comes from crates.io
+        env:
+          REGISTRY: registry+https://github.com/rust-lang/crates.io-index
+        run: |
+          offenders=$(cargo metadata --format-version 1 --locked | jq -r --arg reg "$REGISTRY" '
+            .workspace_members as $members
+            | .packages[]
+            | select(.id as $id | $members | index($id) | not)
+            | select(.source != $reg)
+            | "\(.name) \(.version) <- \(.source // "a local path")"')
+          if [ -n "$offenders" ]; then
+            printf '%s\n' "$offenders" | sed 's/^/::error::not from crates.io: /'
+            exit 1
+          fi
+          echo "Every dependency comes from crates.io."
+
   audit:
     runs-on: ubuntu-latest
     steps:
