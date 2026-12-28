@@ -2,9 +2,9 @@
 #   - Linux: STATIC musl binaries (x86_64, aarch64) — one artifact per arch that runs on ANY distro
 #     (Alpine, Debian, RHEL, Arch…), no glibc dependency. Packaged as .tar.gz.
 #   - Windows: x86_64 (MSVC). Packaged as .zip (what Windows users expect), binary `ledvar.exe`.
-#   - macOS: aarch64 (Apple Silicon). Packaged as .tar.gz. No Intel build: Apple stopped making
-#     Intel Macs, and the hosted Intel runner is the scarce one — a whole release sat waiting in its
-#     queue alone. An Intel Mac builds from source with `cargo install ledvar`.
+#   - macOS: aarch64 (Apple Silicon). Packaged as .tar.gz. No Intel build: the platform is
+#     discontinued — Apple sold its last Intel Mac in June 2023, and macOS Tahoe (2025) is the last
+#     macOS that runs on one. An Intel Mac builds from source with `cargo install ledvar`.
 # Default features only (JSON; pure Rust, no unsafe/C) — YAML is opt-in and left out of the artifact.
 #
 # Every target builds NATIVELY on a runner of its arch (no cross, no QEMU), so each binary also RUNS
