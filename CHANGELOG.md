@@ -5,6 +5,21 @@ in lock-step) are documented here. The format follows [Keep a Changelog](https:/
 This project uses pre-1.0 SemVer (`0.y.z`): the **minor** bumps for features or breaking changes,
 the **patch** for fixes.
 
+## [0.1.1] — unreleased
+<!-- Set the release date here on the day it is published. -->
+
+### Fixed
+- The three published crates now ship `LICENSE` and `NOTICE`. `cargo publish` packages only a
+  crate's own directory, so the workspace-root files never reached crates.io: `0.1.0` of `ledvar`,
+  `ledvar-core` and `ledvar-diff` carries the `license = "Apache-2.0"` identifier but not the
+  licence text. Each crate now holds a committed copy of both files; the root stays the single
+  source of truth, and a CI job (`package`) fails when a copy drifts from it or when a crate's
+  package would ship without either file.
+
+### Security
+- `Cargo.lock` refreshed: `serde_json` 1.0.150 → 1.0.157, clearing RUSTSEC-2026-0649,
+  RUSTSEC-2026-0650 and RUSTSEC-2026-0659. The golden hash vectors are unchanged.
+
 ## [0.1.0] — 2026-07-12
 
 First public release: the reference implementation of the Ledvar protocol (protocol version
