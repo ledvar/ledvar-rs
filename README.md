@@ -123,7 +123,7 @@ when it isn't checked out beside this repo.
 
 ## Verifying a release
 
-Every release binary ships with two companion files: a `.sha256` and a `.asc`. They answer different
+Every release file ships with two companion files: a `.sha256` and a `.asc`. They answer different
 questions, and only one of them protects you from an attacker.
 
 | File | Proves |
@@ -157,6 +157,33 @@ Expected: `Good signature from "Maykon Luiz Matos Araújo <maykon.lma@gmail.com>
 
 Releases are signed **locally** — the private key never reaches CI — and are **immutable** once
 published: a release that is live can never have its binaries replaced afterwards.
+
+### What is inside the binary (SBOM)
+
+From `0.1.1` on, every binary also ships with a software bill of materials:
+`ledvar-<version>-<target>.cdx.json`, in [CycloneDX](https://cyclonedx.org/) JSON, with its own
+`.sha256` and `.asc`. It lists every crate linked into **that** binary — name, version, the SHA-256 of
+its source as published on crates.io, and its licence. There is one per platform because the list
+differs per platform: the Windows binary links crates the Linux one does not.
+
+```bash
+# verify it exactly like the binary — same key, same steps
+gpg --verify ledvar-v0.1.1-x86_64-unknown-linux-musl.cdx.json.asc \
+             ledvar-v0.1.1-x86_64-unknown-linux-musl.cdx.json
+
+# then hand it to the scanner you already use, for example
+grype sbom:ledvar-v0.1.1-x86_64-unknown-linux-musl.cdx.json
+```
+
+What the signature on it means, and what it does not:
+
+- **It means** the maintainer vouches that this is the dependency set resolved from the committed
+  `Cargo.lock` for that target. The release fails if the file does not match, crate for crate, what
+  Cargo links.
+- **It does not mean** the binary was provably built from that list. That is build provenance, a
+  different mechanism, and this project does not claim it yet.
+
+Build-only dependencies are left out: they are not in the binary. Releases before `0.1.1` have no SBOM.
 
 ## License
 

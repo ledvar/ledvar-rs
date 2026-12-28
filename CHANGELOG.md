@@ -17,6 +17,12 @@ the **patch** for fixes.
   package would ship without either file.
 
 ### Added
+- **A signed SBOM with every release binary.** Each archive now comes with
+  `ledvar-<version>-<target>.cdx.json` — CycloneDX JSON listing every crate linked into that binary,
+  with version, source SHA-256 and licence — plus its own `.sha256`, and it is signed locally like
+  the binary. One per platform, because the dependency set differs per platform. The release fails
+  unless each file lists exactly what `cargo tree` links for its target. It states what is in the
+  binary; it is not build provenance, and the README says so. Releases before this one have none.
 - CI — a `msrv` job compiles the workspace, test targets included, with the `rust-version` it
   declares (read from `Cargo.toml`, not repeated in the workflow). The declared minimum was a promise
   nothing verified: the gate ran on `stable` only. Checked with Rust 1.96 before adding the job: it

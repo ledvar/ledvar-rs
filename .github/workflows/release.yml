@@ -19,6 +19,9 @@
 # not bound to its tag until published, so parallel `gh release create` calls would each spawn their
 # own draft and scatter the binaries across them.
 #
+# SBOM: after the builds, one CycloneDX file per released binary is generated, checked against what
+# cargo links for that target, and uploaded into the same draft (see the `sbom` job).
+#
 # The release is created as a DRAFT, not published. The maintainer downloads the artifacts,
 # signs them locally with GPG (the private key never touches CI), uploads the .asc signatures, and
 # only then hits Publish. Two things fall out of that: the release is never public without its
@@ -235,3 +238,88 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
         run: gh release upload "$TAG" ./*.tar.gz ./*.tar.gz.sha256 --clobber
+
+  # One SBOM per released binary: the list of every crate that is linked into it, with version, source
+  # hash and licence, as CycloneDX JSON. Like the binaries it lands in the draft with a `.sha256` and
+  # is signed locally by the maintainer — so the list is vouched for by the same key as the binary.
+  #
+  # What it is: the dependency closure Cargo resolves for that target from the committed `Cargo.lock`
+  # (the builds above use `--locked`, so it is the same closure they compiled). Build-only
+  # dependencies are left out — they are not in the binary. What it is NOT: proof that a given binary
+  # was built from that list. That is provenance, a different mechanism, and nothing here claims it.
+  #
+  # The targets are read back from the archives the build jobs uploaded, not listed a second time: a
+  # platform added to a build matrix gets its SBOM without anyone remembering to add it here, and an
+  # SBOM can never describe a binary that was not released. Dependencies differ per platform (the
+  # Windows binary links crates the Linux one does not), so one shared SBOM would be wrong for someone.
+  #
+  # The generator is the one tool here that is not `rustup`, `cargo` or `gh`. It is pinned to an exact
+  # version and built with its own lockfile; the checkout does not persist the repo credential, and the
+  # token is handed only to the two `gh` steps — never to the step that runs the tool.
+  sbom:
+    needs: [build-linux, build-windows, build-macos]
+    runs-on: ubuntu-24.04
+    env:
+      CYCLONEDX_VERSION: 0.5.10
+      CYCLONEDX_SPEC: "1.5"
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Install toolchain + the SBOM generator (pinned)
+        run: |
+          rustup toolchain install stable --profile minimal && rustup default stable
+          cargo install cargo-cyclonedx --locked --version "$CYCLONEDX_VERSION"
+
+      - name: Read the released targets back from the draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          gh release view "$TAG" --repo "$REPO" --json assets --jq '.assets[].name' > assets.txt
+          cat assets.txt
+
+      - name: Generate and check one SBOM per released binary
+        run: |
+          set -euo pipefail
+          PREFIX="ledvar-${TAG}-"
+          # An archive is `ledvar-<tag>-<target>.tar.gz` or `.zip`; everything else in the draft is a
+          # companion file (`.sha256`) and is skipped.
+          sed -n "s/^${PREFIX}\(.*\)\.\(tar\.gz\|zip\)$/\1/p" assets.txt | sort -u > targets.txt
+          [ -s targets.txt ] || { echo "::error::no binary archive found in the draft for $TAG"; exit 1; }
+          mkdir sbom
+          while read -r TARGET; do
+            OUT="sbom/${PREFIX}${TARGET}.cdx.json"
+            cargo cyclonedx --manifest-path crates/ledvar/Cargo.toml --format json \
+              --spec-version "$CYCLONEDX_SPEC" --describe binaries --target "$TARGET" --no-build-deps
+            # The generator writes next to the manifest and records workspace crates by absolute path;
+            # the runner's directory layout is not part of what this file is about.
+            sed "s#path+file://${PWD}#path+file://.#g" crates/ledvar/ledvar_bin.cdx.json > "$OUT"
+            rm crates/ledvar/ledvar_bin.cdx.json
+
+            # Hold the file to the resolver itself: exactly the crates `cargo tree` links for this
+            # target, no more and no fewer — so a generator that silently dropped or invented a
+            # component fails the release instead of being signed.
+            jq -e --arg spec "$CYCLONEDX_SPEC" \
+              '.bomFormat == "CycloneDX" and .specVersion == $spec and .metadata.component.name == "ledvar"' \
+              "$OUT" > /dev/null || { echo "::error::$OUT is not the SBOM this job was asked for"; exit 1; }
+            jq -r '.components[] | "\(.name) \(.version)"' "$OUT" | sort -u > listed.txt
+            cargo tree --locked -p ledvar -e normal --prefix none --target "$TARGET" \
+              | sed 's/ (\*)$//' | awk 'NR > 1 { sub(/^v/, "", $2); print $1, $2 }' | sort -u > linked.txt
+            if ! diff listed.txt linked.txt; then
+              echo "::error::$OUT does not list exactly what cargo links for $TARGET (< SBOM, > cargo)"
+              exit 1
+            fi
+            if grep -q "$PWD" "$OUT"; then echo "::error::$OUT carries the runner's path"; exit 1; fi
+            echo "$TARGET: $(wc -l < listed.txt) components, identical to cargo tree"
+          done < targets.txt
+          (cd sbom && for f in *.cdx.json; do sha256sum "$f" > "$f.sha256"; done)
+          ls -l sbom
+
+      - name: Upload into the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$TAG" sbom/*.cdx.json sbom/*.cdx.json.sha256 --clobber
