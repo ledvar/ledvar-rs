@@ -2,15 +2,20 @@
 #   - Linux: STATIC musl binaries (x86_64, aarch64) — one artifact per arch that runs on ANY distro
 #     (Alpine, Debian, RHEL, Arch…), no glibc dependency. Packaged as .tar.gz.
 #   - Windows: x86_64 (MSVC). Packaged as .zip (what Windows users expect), binary `ledvar.exe`.
-#   - macOS: aarch64 (Apple Silicon) + x86_64 (Intel). Packaged as .tar.gz.
+#   - macOS: aarch64 (Apple Silicon). Packaged as .tar.gz. No Intel build: Apple stopped making
+#     Intel Macs, and the hosted Intel runner is the scarce one — a whole release sat waiting in its
+#     queue alone. An Intel Mac builds from source with `cargo install ledvar`.
 # Default features only (JSON; pure Rust, no unsafe/C) — YAML is opt-in and left out of the artifact.
 #
-# Every target builds NATIVELY on a runner of its arch (no cross, no QEMU) — including macOS x86_64 on
-# the `macos-15-intel` runner — so each binary also RUNS the conformance test on its own platform:
+# Every target builds NATIVELY on a runner of its arch (no cross, no QEMU), so each binary also RUNS
+# the conformance test on its own platform:
 # valid vectors must hash byte-identically, and every ill-formed vector must be refused. That is how a
 # platform-specific bug (a wrong hash on one arch, a missing runtime) gets caught before publishing.
 # Same minimal-third-party stance as ci.yml: only the official `actions/checkout` gets credentials;
 # the release is created/uploaded with the official `gh` CLI (pre-installed) using the built-in token.
+#
+# ORIGIN: the tagged commit must be on the default branch (see `on-default-branch`); a tag anywhere
+# else stops before anything is built.
 #
 # GATE: every build needs the full CI gate (check + audit) — the same `ci.yml`, reused — so a tag
 # NEVER publishes a binary on a red test or a vulnerable dependency.
@@ -41,9 +46,35 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  # A release is cut only from code that reached the default branch — which is reached only by pull
+  # request. A tag trigger does not look at branches: without this, a `v*` tag on any commit at all,
+  # a work branch included, would build and draft a release from code nobody reviewed. The mistake
+  # this is for is the honest one — tagging while still sitting on a topic branch. Everything else
+  # needs this job (through `ci`), so a stray tag stops here, before anything is compiled or drafted.
+  on-default-branch:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # ancestry needs history, not just the tagged commit
+          persist-credentials: false
+      - name: The tagged commit belongs to the default branch
+        env:
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          git fetch --quiet origin "+refs/heads/${DEFAULT_BRANCH}:refs/remotes/origin/${DEFAULT_BRANCH}"
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" "origin/${DEFAULT_BRANCH}"; then
+            echo "::error::tag $TAG points at $GITHUB_SHA, which is not on ${DEFAULT_BRANCH}. Releases are cut only from ${DEFAULT_BRANCH}: delete the tag and create it on a commit that got there by pull request."
+            exit 1
+          fi
+          echo "tag $TAG is on ${DEFAULT_BRANCH}"
+
   # The release gate: run the exact same CI (check + audit) as on a normal push/PR. `build` needs it,
   # so nothing is compiled or published unless fmt/clippy/tests pass AND cargo audit is clean.
   ci:
+    needs: on-default-branch
     uses: ./.github/workflows/ci.yml
 
   # Create the draft ONCE, before any build, so the build jobs only ever upload into it.
@@ -194,8 +225,6 @@ jobs:
         include:
           - target: aarch64-apple-darwin
             runner: macos-latest # Apple Silicon (native)
-          - target: x86_64-apple-darwin
-            runner: macos-15-intel # Intel — the last Intel image; native, so the tests actually run
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v7
