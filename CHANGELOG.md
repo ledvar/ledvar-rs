@@ -5,8 +5,7 @@ in lock-step) are documented here. The format follows [Keep a Changelog](https:/
 This project uses pre-1.0 SemVer (`0.y.z`): the **minor** bumps for features or breaking changes,
 the **patch** for fixes.
 
-## [0.1.1] — unreleased
-<!-- Set the release date here on the day it is published. -->
+## [0.1.1] — 2026-12-28
 
 ### Fixed
 - The three published crates now ship `LICENSE` and `NOTICE`. `cargo publish` packages only a
