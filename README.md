@@ -145,8 +145,8 @@ gpg --fingerprint 911CCB7A80D349FB
 #   750F 73CA 0EC5 9FB3 D945  CA12 911C CB7A 80D3 49FB
 
 # 3. verify the file you downloaded
-gpg --verify ledvar-v0.1.0-x86_64-unknown-linux-musl.tar.gz.asc \
-             ledvar-v0.1.0-x86_64-unknown-linux-musl.tar.gz
+gpg --verify ledvar-v0.1.1-x86_64-unknown-linux-musl.tar.gz.asc \
+             ledvar-v0.1.1-x86_64-unknown-linux-musl.tar.gz
 ```
 
 Expected: `Good signature from "Maykon Luiz Matos Araújo <maykon.lma@gmail.com>"`.
