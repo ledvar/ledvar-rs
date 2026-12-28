@@ -16,6 +16,16 @@ the **patch** for fixes.
   source of truth, and a CI job (`package`) fails when a copy drifts from it or when a crate's
   package would ship without either file.
 
+### Added
+- CI — a `msrv` job compiles the workspace, test targets included, with the `rust-version` it
+  declares (read from `Cargo.toml`, not repeated in the workflow). The declared minimum was a promise
+  nothing verified: the gate ran on `stable` only. Checked with Rust 1.96 before adding the job: it
+  already held.
+- CI — a `registry-only` job refuses a change in which any dependency comes from somewhere other
+  than crates.io: a sibling directory, a git URL or a `[patch]`. It asks Cargo where each dependency
+  is actually resolved from, so `Cargo.toml` and `Cargo.lock` are both covered. `main` is reached only
+  through a pull request, so nothing that builds only on one machine can land there.
+
 ### Security
 - `Cargo.lock` refreshed: `serde_json` 1.0.150 → 1.0.157, clearing RUSTSEC-2026-0649,
   RUSTSEC-2026-0650 and RUSTSEC-2026-0659. The golden hash vectors are unchanged.
