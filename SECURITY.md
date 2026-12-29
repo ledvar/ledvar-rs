@@ -52,9 +52,12 @@ having read a dependency's code.
 
 - **This project's own code has no `unsafe`.** All three crates declare `#![forbid(unsafe_code)]`, so
   the compiler refuses it.
-- **No C is compiled into the build, and no native library is linked by a dependency.** CI fails if
-  any crate in the tree — default build or any feature, on any platform — uses a C build tool (`cc`,
-  `cmake`, `bindgen`, `pkg-config`) or declares a native library to link.
+- **No C is compiled into the build, and no dependency brings a native library of its own.** CI fails
+  if any crate in the tree — default build or any feature, on any platform — uses a C build tool
+  (`cc`, `cmake`, `bindgen`, `pkg-config`) or declares a native library to link. That is the whole of
+  what is checked. It does not mean the binary touches nothing native: like any Rust program it links
+  the operating system's own libraries, and some dependencies call them through binding crates. And
+  on Windows this project's own build script runs the system resource compiler to embed the icon.
 - **The dependencies are third-party Rust crates, and they do use `unsafe` internally.** This project
   does not audit their code and makes no claim about which parts of it a given run reaches. What it
   does: it keeps the tree small, commits `Cargo.lock`, and runs `cargo audit` on every change. To see
