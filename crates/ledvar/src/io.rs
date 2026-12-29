@@ -4,8 +4,8 @@
 //! Dispatch is generic over serde's `Serialize`/`Deserialize` (the de-facto trait
 //! abstraction for this in Rust), so adding a format is one match arm and any
 //! value type works. JSON is always available; **YAML is opt-in behind the `yaml`
-//! Cargo feature** (the archived `serde_yaml` was dropped — its `unsafe-libyaml`
-//! stays out of the default build; with the feature it uses `serde_yaml_ng`). XML and
+//! Cargo feature** (with the feature it uses `serde-saphyr`, a pure-Rust YAML
+//! library; without it, nothing YAML-related is linked). XML and
 //! proto are slotted in but not yet wired (the model does not map 1:1 to XML, and proto
 //! needs the compiled schema).
 
@@ -76,13 +76,63 @@ fn decode<T: DeserializeOwned>(bytes: &[u8], format: InFormat) -> Result<T> {
 
 #[cfg(feature = "yaml")]
 fn encode_yaml<T: Serialize>(value: &T) -> Result<String> {
-    serde_yaml_ng::to_string(value).context("encoding YAML")
+    serde_saphyr::to_string(value).context("encoding YAML")
 }
 
 #[cfg(feature = "yaml")]
 fn decode_yaml<T: DeserializeOwned>(bytes: &[u8]) -> Result<T> {
-    serde_yaml_ng::from_slice(bytes).context("parsing YAML")
+    // The reader is told to transform nothing. Every value in the protocol is a string (SPEC §4.4)
+    // and a value that changes on the way in changes its hash, so each option below switches off
+    // something the YAML library would otherwise do on its own:
+    //
+    // - `null_as_string`: a plain `null` or `~` is read as that text, not refused — the README
+    //   promises that plain scalars arrive as raw text (`0600` stays `"0600"`, `null` stays `"null"`).
+    // - `ignore_binary_tag_for_string`: a `!!binary` value keeps its base64 text; it is not decoded.
+    // - `merge_keys`: `<<` is an ordinary key, not an instruction to copy another mapping in.
+    // - `allow_numeric_underscores`: `1_000` is not a way to write the integer 1000.
+    // - `with_snippet`: an error names the line and the column and never echoes the input back,
+    //   which may be data the caller did not mean to print.
+    //
+    // The library also caps how *large* a document may be — how many events, how many nodes, how
+    // many bytes of scalar text — at defaults meant for configuration files, which a snapshot of a
+    // few tens of thousands of nodes already exceeds. Size is not an attack here: the input is a
+    // file the caller chose, already in memory, and JSON input has no such cap. So the three size
+    // caps are lifted, and every cap that guards against *amplification* stays at its default: the
+    // nesting depth, and the alias and anchor limits that stop an alias bomb.
+    let mut budget = serde_saphyr::Budget::default();
+    budget.max_events = usize::MAX;
+    budget.max_nodes = usize::MAX;
+    budget.max_total_scalar_bytes = usize::MAX;
+    let options = serde_saphyr::options! {
+        null_as_string: true,
+        ignore_binary_tag_for_string: true,
+        merge_keys: serde_saphyr::MergeKeyPolicy::AsOrdinary,
+        allow_numeric_underscores: false,
+        with_snippet: false,
+        budget: Some(budget),
+    };
+    serde_saphyr::from_slice_with_options(bytes, options).map_err(yaml_error)
 }
+
+/// Turns the YAML library's error into this tool's, keeping the promise that an error never echoes
+/// the input. The library's messages name a position and a kind of problem — except for a duplicate
+/// key, where it quotes the key itself, and a key in `content` is an attribute name: data. That one
+/// is reworded here, without the key and without the library's advice about its own options.
+#[cfg(feature = "yaml")]
+fn yaml_error(error: serde_saphyr::Error) -> anyhow::Error {
+    if let serde_saphyr::Error::DuplicateMappingKey { location, .. } = error.original_error() {
+        return anyhow::anyhow!(
+            "{YAML_PARSE_CONTEXT}: duplicate mapping key at line {}, column {}",
+            location.line(),
+            location.column()
+        );
+    }
+    anyhow::Error::new(error).context(YAML_PARSE_CONTEXT)
+}
+
+/// What every YAML reading error starts with.
+#[cfg(feature = "yaml")]
+const YAML_PARSE_CONTEXT: &str = "parsing YAML";
 
 #[cfg(not(feature = "yaml"))]
 fn encode_yaml<T: Serialize>(_value: &T) -> Result<String> {
@@ -98,7 +148,7 @@ fn decode_yaml<T: DeserializeOwned>(_bytes: &[u8]) -> Result<T> {
 #[cfg(not(feature = "yaml"))]
 fn yaml_disabled() -> String {
     "YAML support is not compiled in — the default build is JSON-only. Rebuild with \
-     `--features yaml` to enable it (pulls the optional serde_yaml_ng dependency)."
+     `--features yaml` to enable it (pulls the optional serde-saphyr dependency)."
         .to_string()
 }
 

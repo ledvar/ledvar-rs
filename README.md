@@ -64,12 +64,12 @@ format-independent.
 | `proto` | ⛔ **not implemented** | ⛔ **not implemented** | |
 
 > **YAML is opt-in behind the `yaml` Cargo feature — for two reasons.** The default build is JSON-only.
-> **(1) No unsafe/C in the default build:** the archived/unmaintained `serde_yaml` was dropped; with the
-> feature, YAML uses the maintained `serde_yaml_ng`, which pulls `unsafe-libyaml`, so it stays out of the
-> default. **(2) YAML would coerce string values:** YAML 1.1 turns bare `no`/`yes`/`on`/`off`/`true`/…
-> into booleans, but every Ledvar value is a **string** (SPEC §4.4) — an unquoted `off` in a config
-> value would silently become `false` and change its hash. If you enable YAML, **quote** any value that
-> could be read as a bool/number/null. Selecting `--in/--out yaml` without the feature returns a clear
+> **(1) A small default build:** with the feature, YAML uses `serde-saphyr`, a pure-Rust reader and
+> writer, which brings its own dependencies — none of them needed by the JSON-only build — so it stays out of
+> the default. **(2) YAML can coerce string values:** a YAML reader that resolves types turns bare
+> `no`/`yes`/`on`/`off`/`true`/… into booleans, but every Ledvar value is a **string** (SPEC §4.4) — an
+> unquoted `off` in a config value would silently become `false` and change its hash. If you enable
+> YAML, **quote** any value that could be read as a bool/number/null. Selecting `--in/--out yaml` without the feature returns a clear
 > error telling you to rebuild with `--features yaml`. JSON is the canonical data format.
 >
 > *How this reference reads YAML:* it deserializes plain scalars as **raw text** — `0600` stays
@@ -78,6 +78,11 @@ format-independent.
 > *before* mapping to strings could reject the very same document this one accepts. That is a difference
 > in **input acceptance**, never in the hash (identical accepted input always hashes identically), and
 > quoting your values sidesteps it entirely.
+>
+> The reader transforms nothing else either: a `!!binary` value keeps its base64 text, a merge key
+> (`<<`) is an ordinary key and is not expanded, a duplicate key is an error, and a parse error names
+> the line and column without echoing the input. On output, every string a type-resolving reader could
+> coerce (`off`, `0600`, `null`, `2026-01-01`, …) is written quoted.
 
 > **XML and Protocol Buffers are NOT implemented yet** — only the format
 > *dispatch* exists. Selecting them returns a clear "not implemented yet" error.

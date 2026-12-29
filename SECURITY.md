@@ -47,8 +47,36 @@ immutable. See **[Verifying a release](README.md#verifying-a-release)**.
 
 ## The unsafe surface
 
-The default build has **no `unsafe` and no C**: `ledvar-core` depends only on `serde` and `sha2`.
+This section states only what a machine checks on every change. Nothing here depends on someone
+having read a dependency's code.
 
-The one exception is opt-in: the **`yaml`** feature pulls `serde_yaml_ng`, which brings in
-`unsafe-libyaml` (C). That is precisely why it is not on by default. If your threat model does not
-allow it, do not enable it — the release binaries are built without it.
+- **This project's own code has no `unsafe`.** All three crates declare `#![forbid(unsafe_code)]`, so
+  the compiler refuses it.
+- **No C is compiled into the build, and no native library is linked by a dependency.** CI fails if
+  any crate in the tree — default build or any feature, on any platform — uses a C build tool (`cc`,
+  `cmake`, `bindgen`, `pkg-config`) or declares a native library to link.
+- **The dependencies are third-party Rust crates, and they do use `unsafe` internally.** This project
+  does not audit their code and makes no claim about which parts of it a given run reaches. What it
+  does: it keeps the tree small, commits `Cargo.lock`, and runs `cargo audit` on every change. To see
+  the tree yourself: `cargo tree -p ledvar`.
+
+### The `yaml` feature
+
+YAML support is **off by default and left out of the release binaries**. It exists only if you build
+with `--features yaml`, and then it adds a YAML library and its own dependencies to the tree — list
+them with `cargo tree -p ledvar --features yaml`. Everything said above about dependencies applies to
+them too: they are not audited here.
+
+**Enabling the feature is therefore your decision to make, with that tree in view.** If your threat
+model does not allow dependencies nobody on this project has audited, leave it off: JSON is the
+canonical format and needs none of it.
+
+What this project does guarantee about reading YAML is behaviour, and each line below is a test that
+fails if it stops being true:
+
+- the input must be UTF-8 — a UTF-16 file is refused, not converted;
+- no value is transformed: plain `null`, `0600`, `off` stay text, a `!!binary` value is not decoded,
+  a merge key (`<<`) is not expanded;
+- a duplicate key is an error;
+- documents built to amplify — alias bombs, absurd nesting — are refused;
+- an error names the line and the column and never echoes the input.
