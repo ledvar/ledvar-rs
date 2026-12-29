@@ -1,0 +1,4 @@
+# Text files are checked out with LF on every platform. Without this, git on Windows converts them to
+# CRLF, and the Windows release archive ships LICENSE, NOTICE, README.md and CHANGELOG.md with line
+# endings (and therefore checksums) that differ from the ones in this repository.
+* text=auto eol=lf
