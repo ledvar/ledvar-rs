@@ -148,8 +148,8 @@ gpg --fingerprint 911CCB7A80D349FB
 #   750F 73CA 0EC5 9FB3 D945  CA12 911C CB7A 80D3 49FB
 
 # 3. verify the file you downloaded
-gpg --verify ledvar-v0.1.1-x86_64-unknown-linux-musl.tar.gz.asc \
-             ledvar-v0.1.1-x86_64-unknown-linux-musl.tar.gz
+gpg --verify ledvar-v0.1.2-x86_64-unknown-linux-musl.tar.gz.asc \
+             ledvar-v0.1.2-x86_64-unknown-linux-musl.tar.gz
 ```
 
 Expected: `Good signature from "Maykon Luiz Matos Araújo <maykon.lma@gmail.com>"`.
@@ -171,8 +171,8 @@ differs per platform: the Windows binary links crates the Linux one does not.
 
 ```bash
 # verify it exactly like the binary — same key, same steps
-gpg --verify ledvar-v0.1.1-x86_64-unknown-linux-musl.cdx.json.asc \
-             ledvar-v0.1.1-x86_64-unknown-linux-musl.cdx.json
+gpg --verify ledvar-v0.1.2-x86_64-unknown-linux-musl.cdx.json.asc \
+             ledvar-v0.1.2-x86_64-unknown-linux-musl.cdx.json
 ```
 
 Then hand it to the vulnerability or licence scanner you already use.
