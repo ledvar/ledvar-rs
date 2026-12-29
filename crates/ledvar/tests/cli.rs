@@ -318,24 +318,91 @@ mod yaml_reader {
         }
     }
 
-    /// A parse error names where it happened and never echoes the input back: neither a line of the
-    /// source nor the offending value.
+    /// An error names where it happened and never echoes the input back: neither a line of the
+    /// source, nor the offending value, nor a key. Each document below is refused for a different
+    /// reason and carries the marker at the exact spot the error is about.
     #[test]
-    fn a_parse_error_never_echoes_the_input() {
-        let unclosed = one_node(&format!("        - [{SECRET}\n"));
-        let wrong_type = one_node("        - a\n").replace("1718800000", SECRET);
-        for yaml in [unclosed, wrong_type] {
-            let out = ledvar("validate", &[], yaml.as_bytes());
-            let err = stderr(&out);
-            assert!(!out.status.success(), "must be refused:\n{yaml}");
-            assert!(err.contains("parsing YAML"), "must say what failed: {err}");
-            assert!(err.contains("line "), "must say where: {err}");
-            assert!(!err.contains(SECRET), "must not echo the input: {err}");
-            assert!(
-                !stdout(&out).contains(SECRET),
-                "must not echo the input on stdout"
-            );
+    fn an_error_never_echoes_the_input() {
+        let content = format!("{HEADER}tree:\n  - path: [f, x]\n    content:\n");
+        let refused = [
+            ("unclosed bracket", format!("{content}      v: [{SECRET}\n")),
+            (
+                "timestamp of the wrong type",
+                one_node("        - a\n").replace("1718800000", SECRET),
+            ),
+            (
+                "duplicate attribute",
+                format!("{content}      {SECRET}: [a]\n      {SECRET}: [b]\n"),
+            ),
+            (
+                "duplicate top-level key",
+                format!("{content}      v: [a]\n{SECRET}: 1\n{SECRET}: 2\n"),
+            ),
+            ("unknown anchor", format!("{content}      v: *{SECRET}\n")),
+            (
+                "scalar where a set is required",
+                format!("{content}      v: {SECRET}\n"),
+            ),
+            (
+                "nested sequence as a value",
+                format!("{content}      v: [[{SECRET}]]\n"),
+            ),
+            (
+                "mapping as a value",
+                format!("{content}      v: [{{{SECRET}: 1}}]\n"),
+            ),
+            (
+                "non-string tag on a value",
+                format!("{content}      v: [!!int {SECRET}]\n"),
+            ),
+            ("invalid escape", format!("{content}      v: [\"\\q{SECRET}\"]\n")),
+            ("scalar as the tree", format!("{HEADER}tree: {SECRET}\n")),
+            (
+                "scalar as a path",
+                format!("{HEADER}tree:\n  - path: {SECRET}\n    content: {{}}\n"),
+            ),
+            (
+                "non-string label",
+                format!("{content}      v: [a]\nlabels: {{k: [{SECRET}]}}\n"),
+            ),
+            (
+                "sequence as parent",
+                format!("{content}      v: [a]\nparent_origin_id: [{SECRET}]\n"),
+            ),
+        ];
+        for (name, yaml) in refused {
+            for cmd in ["validate", "canon", "hash"] {
+                let out = ledvar(cmd, &[], yaml.as_bytes());
+                let err = stderr(&out);
+                assert!(!out.status.success(), "{name}: `{cmd}` must refuse it");
+                assert!(!err.contains(SECRET), "{name}: `{cmd}` echoed the input: {err}");
+                assert!(
+                    !stdout(&out).contains(SECRET),
+                    "{name}: `{cmd}` echoed it on stdout"
+                );
+            }
         }
+    }
+
+    /// A malformed document is reported as a YAML problem, with the line it is on; and a duplicate
+    /// key says so in this tool's words, without the library's advice about its own options.
+    #[test]
+    fn a_parse_error_says_what_and_where() {
+        let unclosed = one_node(&format!("        - [{SECRET}\n"));
+        let err = stderr(&ledvar("validate", &[], unclosed.as_bytes()));
+        assert!(err.contains("parsing YAML"), "must say what failed: {err}");
+        assert!(err.contains("line 9"), "must say where: {err}");
+
+        let duplicate = format!("{}origin_id: other\n", one_node("        - a\n"));
+        let err = stderr(&ledvar("validate", &[], duplicate.as_bytes()));
+        assert!(
+            err.contains("parsing YAML: duplicate mapping key at line 10, column 1"),
+            "a duplicate key must be named as one, with its position: {err}"
+        );
+        assert!(
+            !err.contains("Options"),
+            "no advice about the library's options: {err}"
+        );
     }
 
     /// Hostile documents are refused, quickly, instead of exhausting memory or the stack: an alias
@@ -397,6 +464,37 @@ mod yaml_reader {
             stderr(&out)
         );
         assert!(stdout(&out).contains("well-formed (1 nodes)"), "{}", stdout(&out));
+    }
+
+    /// The input must be UTF-8. A UTF-16 file — with or without its byte-order mark — is refused,
+    /// never converted: a conversion would hash text that is not the bytes the caller handed over.
+    #[test]
+    fn utf16_input_is_refused_not_converted() {
+        let text = one_node("        - a\n");
+        let little: Vec<u8> = text.encode_utf16().flat_map(u16::to_le_bytes).collect();
+        let big: Vec<u8> = text.encode_utf16().flat_map(u16::to_be_bytes).collect();
+        let with_mark = |mark: [u8; 2], body: &[u8]| [&mark[..], body].concat();
+
+        let inputs = [
+            (
+                "UTF-16 LE with a byte-order mark",
+                with_mark([0xff, 0xfe], &little),
+            ),
+            ("UTF-16 BE with a byte-order mark", with_mark([0xfe, 0xff], &big)),
+            ("UTF-16 LE without one", little.clone()),
+            ("UTF-16 BE without one", big.clone()),
+        ];
+        for (name, bytes) in inputs {
+            for cmd in ["validate", "canon", "hash"] {
+                let out = ledvar(cmd, &[], &bytes);
+                assert!(!out.status.success(), "{name}: `{cmd}` must refuse it");
+                assert!(
+                    !stdout(&out).contains("content#"),
+                    "{name}: `{cmd}` must hash nothing, got\n{}",
+                    stdout(&out)
+                );
+            }
+        }
     }
 
     /// A UTF-8 byte-order mark at the start of the file — what some editors on Windows write — is

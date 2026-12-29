@@ -30,6 +30,23 @@ jobs:
         run: cargo test --workspace
       - name: Test (all features)
         run: cargo test --workspace --all-features
+      - name: No C in the build
+        # SECURITY.md says no C is compiled into the build and no dependency links a native library.
+        # Nothing but this step makes that true tomorrow: a dependency update can bring either in
+        # without a line of this repository changing. Every feature and every platform is looked at,
+        # not only what this runner would build.
+        run: |
+          set -euo pipefail
+          c_build_tools=$(cargo tree --workspace --all-features --target all --locked \
+            -e normal,build --prefix none | sort -u | grep -E '^(cc|cmake|bindgen|pkg-config) ' || true)
+          native_links=$(cargo metadata --format-version 1 --all-features --locked \
+            | jq -r '.packages[] | select(.links != null) | "\(.name) links \(.links)"')
+          if [ -n "$c_build_tools$native_links" ]; then
+            echo "::error::the dependency tree compiles C or links a native library — SECURITY.md says it does not"
+            printf '%s\n' "$c_build_tools" "$native_links"
+            exit 1
+          fi
+          echo "no C build tool and no native library in the dependency tree"
 
   # Every published crate must carry the licence text. `cargo publish` packages only the crate's own
   # directory, so the workspace-root LICENSE/NOTICE never travel on their own. The root files are

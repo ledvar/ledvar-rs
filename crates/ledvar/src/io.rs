@@ -4,8 +4,8 @@
 //! Dispatch is generic over serde's `Serialize`/`Deserialize` (the de-facto trait
 //! abstraction for this in Rust), so adding a format is one match arm and any
 //! value type works. JSON is always available; **YAML is opt-in behind the `yaml`
-//! Cargo feature** (with the feature it uses `serde-saphyr`, a YAML library written in
-//! safe Rust; without it, nothing YAML-related is linked). XML and
+//! Cargo feature** (with the feature it uses `serde-saphyr`, a pure-Rust YAML
+//! library; without it, nothing YAML-related is linked). XML and
 //! proto are slotted in but not yet wired (the model does not map 1:1 to XML, and proto
 //! needs the compiled schema).
 
@@ -111,8 +111,28 @@ fn decode_yaml<T: DeserializeOwned>(bytes: &[u8]) -> Result<T> {
         with_snippet: false,
         budget: Some(budget),
     };
-    serde_saphyr::from_slice_with_options(bytes, options).context("parsing YAML")
+    serde_saphyr::from_slice_with_options(bytes, options).map_err(yaml_error)
 }
+
+/// Turns the YAML library's error into this tool's, keeping the promise that an error never echoes
+/// the input. The library's messages name a position and a kind of problem — except for a duplicate
+/// key, where it quotes the key itself, and a key in `content` is an attribute name: data. That one
+/// is reworded here, without the key and without the library's advice about its own options.
+#[cfg(feature = "yaml")]
+fn yaml_error(error: serde_saphyr::Error) -> anyhow::Error {
+    if let serde_saphyr::Error::DuplicateMappingKey { location, .. } = error.original_error() {
+        return anyhow::anyhow!(
+            "{YAML_PARSE_CONTEXT}: duplicate mapping key at line {}, column {}",
+            location.line(),
+            location.column()
+        );
+    }
+    anyhow::Error::new(error).context(YAML_PARSE_CONTEXT)
+}
+
+/// What every YAML reading error starts with.
+#[cfg(feature = "yaml")]
+const YAML_PARSE_CONTEXT: &str = "parsing YAML";
 
 #[cfg(not(feature = "yaml"))]
 fn encode_yaml<T: Serialize>(_value: &T) -> Result<String> {

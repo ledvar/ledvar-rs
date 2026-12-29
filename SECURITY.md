@@ -47,30 +47,36 @@ immutable. See **[Verifying a release](README.md#verifying-a-release)**.
 
 ## The unsafe surface
 
-**The project's own code has no `unsafe`.** All three crates declare `#![forbid(unsafe_code)]`, so the
-compiler refuses it. There is **no C** anywhere in the build, and no code translated from C.
+This section states only what a machine checks on every change. Nothing here depends on someone
+having read a dependency's code.
 
-**The dependencies are a different matter, and some of them do use `unsafe` internally.** In the
-default build — the one the release binaries are made from — those are:
+- **This project's own code has no `unsafe`.** All three crates declare `#![forbid(unsafe_code)]`, so
+  the compiler refuses it.
+- **No C is compiled into the build, and no native library is linked by a dependency.** CI fails if
+  any crate in the tree — default build or any feature, on any platform — uses a C build tool (`cc`,
+  `cmake`, `bindgen`, `pkg-config`) or declares a native library to link.
+- **The dependencies are third-party Rust crates, and they do use `unsafe` internally.** This project
+  does not audit their code and makes no claim about which parts of it a given run reaches. What it
+  does: it keeps the tree small, commits `Cargo.lock`, and runs `cargo audit` on every change. To see
+  the tree yourself: `cargo tree -p ledvar`.
 
-- under `ledvar-core`: `sha2` and the crates it is built on (`block-buffer`, `hybrid-array`,
-  `cpufeatures`, `const-oid`), and `serde`;
-- added by the CLI: `serde_json` (with `memchr`, `itoa`, `zmij`), `anyhow`, and `clap` with its
-  terminal-handling crates.
+### The `yaml` feature
 
-All of it is hand-written Rust in widely used, maintained crates, and all of it is on the path this
-tool runs: hashing, reading JSON, parsing arguments.
+YAML support is **off by default and left out of the release binaries**. It exists only if you build
+with `--features yaml`, and then it adds a YAML library and its own dependencies to the tree — list
+them with `cargo tree -p ledvar --features yaml`. Everything said above about dependencies applies to
+them too: they are not audited here.
 
-The **`yaml`** feature is opt-in and pulls `serde-saphyr`. That library and its parser forbid `unsafe`
-in their own code, like this project does. The crates it brings in do not all do the same:
+**Enabling the feature is therefore your decision to make, with that tree in view.** If your threat
+model does not allow dependencies nobody on this project has audited, leave it off: JSON is the
+canonical format and needs none of it.
 
-| Crate | Uses `unsafe` | Does this tool reach it? |
-|---|---|---|
-| `smallvec` | yes | **Yes** — the YAML parser stores its events in it. |
-| `num-traits` | yes (one block) | **Yes** — used when a number is parsed (`timestamp`). |
-| `encoding_rs`, with `simdutf8`, `scopeguard`, `core_detect` | yes | **No** — it decodes UTF-16 and other encodings for *stream* input. This tool hands the library bytes already in memory, which are checked as UTF-8 by the standard library; a UTF-16 file is refused, not transcoded. The crates are compiled in, not called. |
-| `base64` | yes | **No** — it decodes `!!binary` values and encodes byte strings. This tool turns the first off and never writes the second. Compiled in, not called. |
+What this project does guarantee about reading YAML is behaviour, and each line below is a test that
+fails if it stops being true:
 
-"Not called" is read from how the library is invoked, not proved by a tool: treat those crates as
-present in the binary. If your threat model does not allow the extra dependencies, do not enable the
-feature — the release binaries are built without it.
+- the input must be UTF-8 — a UTF-16 file is refused, not converted;
+- no value is transformed: plain `null`, `0600`, `off` stay text, a `!!binary` value is not decoded,
+  a merge key (`<<`) is not expanded;
+- a duplicate key is an error;
+- documents built to amplify — alias bombs, absurd nesting — are refused;
+- an error names the line and the column and never echoes the input.

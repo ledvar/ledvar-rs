@@ -19,8 +19,8 @@ ledvar-core = { path = "crates/ledvar-core", version = "0.1.2" }
 ledvar-diff = { path = "crates/ledvar-diff", version = "0.1.2" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-# Optional YAML support (behind the `yaml` feature of the `ledvar` crate): a YAML reader and writer
-# written in safe Rust. Only the two halves the CLI uses are enabled. It stays OUT of the default
+# Optional YAML support (behind the `yaml` feature of the `ledvar` crate): a pure-Rust YAML reader and
+# writer. Only the two halves the CLI uses are enabled. It stays OUT of the default
 # build — YAML is strictly opt-in (see the `yaml` feature in `crates/ledvar/Cargo.toml`).
 serde-saphyr = { version = "3.2", default-features = false, features = ["serialize", "deserialize"] }
 sha2 = "0.11"

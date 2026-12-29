@@ -47,10 +47,10 @@ If a vector is wrong, it is wrong **in the protocol** — fix it there.
 hashes untrusted input, and every dependency is something that could be compromised or could disagree
 with the spec on an edge case we never see.
 
-- **This project's own code has no `unsafe`** (`#![forbid(unsafe_code)]` in all three crates), and the
-  build has no C. Dependencies are another matter — [`SECURITY.md`](SECURITY.md) lists which ones use
-  `unsafe` and which of those this tool actually reaches. The `yaml` feature adds a dozen dependencies,
-  which is why it is opt-in and left out of the release binaries.
+- **This project's own code has no `unsafe`** (`#![forbid(unsafe_code)]` in all three crates), and no C
+  is compiled into the build — CI checks both. Dependencies are third-party code this project does not
+  audit; [`SECURITY.md`](SECURITY.md) says what is and is not claimed about them. The `yaml` feature
+  adds more of them, which is why it is opt-in and left out of the release binaries.
 - **Canonical hashing is hand-rolled on purpose** — see [`docs/canonical-hashing.md`](docs/canonical-hashing.md).
   A general-purpose JSON serialiser would be one upstream decision away from changing our bytes.
 

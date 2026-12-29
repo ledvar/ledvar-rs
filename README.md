@@ -64,8 +64,8 @@ format-independent.
 | `proto` | ⛔ **not implemented** | ⛔ **not implemented** | |
 
 > **YAML is opt-in behind the `yaml` Cargo feature — for two reasons.** The default build is JSON-only.
-> **(1) A small default build:** with the feature, YAML uses `serde-saphyr`, a reader and writer written
-> in safe Rust, which brings a dozen dependencies the JSON-only build does not need — so it stays out of
+> **(1) A small default build:** with the feature, YAML uses `serde-saphyr`, a pure-Rust reader and
+> writer, which brings its own dependencies — none of them needed by the JSON-only build — so it stays out of
 > the default. **(2) YAML can coerce string values:** a YAML reader that resolves types turns bare
 > `no`/`yes`/`on`/`off`/`true`/… into booleans, but every Ledvar value is a **string** (SPEC §4.4) — an
 > unquoted `off` in a config value would silently become `false` and change its hash. If you enable

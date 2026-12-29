@@ -10,30 +10,33 @@ the **patch** for fixes.
 ### Changed
 - **The optional `yaml` feature reads and writes YAML with `serde-saphyr` instead of `serde_yaml_ng`.**
   `serde_yaml_ng` parses through `unsafe-libyaml`, a machine translation of C that is no longer
-  maintained (RUSTSEC-2024-0449). `serde-saphyr` and its parser are written in safe Rust. The default
+  maintained (RUSTSEC-2024-0449). `serde-saphyr` is written in Rust, and at the version adopted here (3.2.0) it and its parser forbid
+  `unsafe` in their own code. The default
   build and the release binaries never contained either: this only concerns builds made with
   `--features yaml`. Hashes do not change — the same accepted input gives the same `identity_key` and
   `content_hash` as before. What does change, with `--features yaml`:
   - **Output quoting.** Strings are written with double quotes instead of single ones, and every
     string a type-resolving reader could coerce is now quoted: `off`, `yes`, `1_000` and `2026-01-01`
     used to be written bare. `protocol_version` is written as `"0.1.0"`.
-  - **Error messages** for malformed YAML are worded differently, and no longer quote the offending
-    value.
+  - **Error messages** for malformed YAML are worded differently, and no longer quote anything from
+    the input: not the offending value, and not the key when a key is duplicated.
   - **A value explicitly tagged as a non-string** (`!!int 12`) where a string is required is now
     refused instead of being read as `"12"`.
   - **A file that starts with a UTF-8 byte-order mark** is now accepted.
   - **Documents built to amplify are refused**, where they used to be read at any cost: nesting
     deeper than 64 levels, more than 50,000 anchors or 50,000 aliases, or aliases that expand to more
-    than 1,000,000 events. A 200 kB document of that last kind used to take 39 seconds and 6 GB of
-    memory; it is now refused in a fraction of a second. A document that is merely large is not
+    than 1,000,000 events. A 200 kB document of that last kind used to take 39 seconds;
+    it is now refused in a fraction of a second. A document that is merely large is not
     limited: size is bounded by memory, as with JSON.
 
 ### Fixed
 - **`SECURITY.md` no longer says the default build has no `unsafe`.** That was true of this project's
-  own code — all three crates forbid it — and not of its dependencies: `sha2`, `serde_json`, `memchr`
-  and others use `unsafe` internally. The section now says which dependencies do, in the default build
-  and with `--features yaml`, and which of them this tool actually reaches. Nothing in the build
-  changed; the statement did.
+  own code — all three crates forbid it — and not of its dependencies, which use `unsafe` internally.
+  The section now states only what is checked on every change: the compiler forbids `unsafe` in this
+  project's code, CI fails if any dependency compiles C or links a native library, and the behaviour
+  promised for YAML input is pinned by tests. It says plainly that the dependencies are not audited
+  here, and that enabling the `yaml` feature is a choice made with its dependency tree in view.
+  Nothing in the build changed; the statement did.
 - **The Windows release archive now ships its text files with the same line endings as every other
   archive.** The `.zip` is built on a Windows runner, where git converted `LICENSE`, `NOTICE`,
   `README.md` and `CHANGELOG.md` to Windows line endings (CRLF) on checkout. The text read the same,
