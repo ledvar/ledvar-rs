@@ -178,3 +178,268 @@ fn yaml_round_trips_both_directions() {
         }
     }
 }
+
+/// What the YAML tests below share: a snapshot header, and a way to hand a YAML document to the real
+/// binary. Gated with them.
+#[cfg(feature = "yaml")]
+mod yaml_reader {
+    use std::process::{Command, Output};
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    /// The header of a well-formed snapshot; a test appends the `tree` it is about.
+    const HEADER: &str = "protocol_version: \"0.1.0\"\n\
+                          origin_id: host-1\n\
+                          provider_name: files\n\
+                          timestamp: 1718800000\n";
+
+    /// A marker no error message may ever contain: it only exists inside the input.
+    const SECRET: &str = "SECRET-VALUE-4f1c";
+
+    static NEXT: AtomicUsize = AtomicUsize::new(0);
+
+    /// Runs `ledvar <cmd> --in yaml` (plus `extra` arguments) over `yaml`, written to its own file.
+    fn ledvar(cmd: &str, extra: &[&str], yaml: &[u8]) -> Output {
+        let n = NEXT.fetch_add(1, Ordering::Relaxed);
+        let file = std::env::temp_dir().join(format!("ledvar-yaml-{}-{n}.yaml", std::process::id()));
+        std::fs::write(&file, yaml).expect("write temp yaml");
+        let out = Command::new(env!("CARGO_BIN_EXE_ledvar"))
+            .args([cmd, "--in", "yaml"])
+            .args(extra)
+            .arg(&file)
+            .output()
+            .expect("run the ledvar binary");
+        let _ = std::fs::remove_file(&file);
+        out
+    }
+
+    /// A one-node snapshot whose single attribute `v` holds the given YAML sequence items.
+    fn one_node(items: &str) -> String {
+        format!("{HEADER}tree:\n  - path: [files, /etc/x]\n    content:\n      v:\n{items}")
+    }
+
+    fn stdout(out: &Output) -> String {
+        String::from_utf8(out.stdout.clone()).expect("utf-8 stdout")
+    }
+
+    fn stderr(out: &Output) -> String {
+        String::from_utf8(out.stderr.clone()).expect("utf-8 stderr")
+    }
+
+    /// Every plain scalar a YAML reader is tempted to interpret reaches the canonical form as the
+    /// text that was written. A value that changes on the way in changes its hash.
+    #[test]
+    fn plain_scalars_of_every_kind_stay_raw_text() {
+        let spellings = [
+            "0600",
+            "off",
+            "yes",
+            "true",
+            "True",
+            "null",
+            "Null",
+            "~",
+            "1.50",
+            "0x1F",
+            "0o17",
+            "1e3",
+            ".inf",
+            ".nan",
+            "-0",
+            "+1",
+            "1_000",
+            "2026-01-01",
+            "12",
+        ];
+        for spelling in spellings {
+            let out = ledvar(
+                "canon",
+                &[],
+                one_node(&format!("        - {spelling}\n")).as_bytes(),
+            );
+            assert!(
+                out.status.success(),
+                "plain `{spelling}` must be accepted: {}",
+                stderr(&out)
+            );
+            let want = format!(r#"{{"v":["{spelling}"]}}"#);
+            assert!(
+                stdout(&out).contains(&want),
+                "plain `{spelling}` must stay raw text, want {want}, got\n{}",
+                stdout(&out)
+            );
+        }
+    }
+
+    /// A `!!binary` value keeps its base64 text. Decoding it would hash bytes nobody wrote.
+    #[test]
+    fn a_binary_tag_does_not_decode_the_value() {
+        let out = ledvar("canon", &[], one_node("        - !!binary aGVsbG8=\n").as_bytes());
+        assert!(out.status.success(), "{}", stderr(&out));
+        assert!(
+            stdout(&out).contains(r#"{"v":["aGVsbG8="]}"#),
+            "the base64 text must survive as written, got\n{}",
+            stdout(&out)
+        );
+    }
+
+    /// `<<` is an ordinary key, so a merge key cannot copy a mapping into `content` — the node is
+    /// refused (its `<<` attribute is not a set of strings) rather than hashed with content the
+    /// document never spelled out there.
+    #[test]
+    fn a_merge_key_is_not_expanded() {
+        let yaml =
+            format!("{HEADER}base: &b {{v: [a]}}\ntree:\n  - path: [f, x]\n    content:\n      <<: *b\n");
+        let out = ledvar("canon", &[], yaml.as_bytes());
+        assert!(!out.status.success(), "a merge key must not be expanded");
+        assert!(
+            !stdout(&out).contains("content#"),
+            "nothing may be hashed, got\n{}",
+            stdout(&out)
+        );
+    }
+
+    /// `timestamp` is an integer, and `1_718_800_000` is not a way to write one.
+    #[test]
+    fn a_timestamp_with_underscores_is_refused() {
+        let yaml = one_node("        - a\n").replace("1718800000", "1_718_800_000");
+        let out = ledvar("validate", &[], yaml.as_bytes());
+        assert!(!out.status.success(), "an underscored timestamp must be refused");
+    }
+
+    /// The same key twice is an error, at the top level and inside `content` alike — never a
+    /// silent "last one wins".
+    #[test]
+    fn a_duplicate_key_is_refused() {
+        let top = format!("{}origin_id: other\n", one_node("        - a\n"));
+        let inner = format!("{HEADER}tree:\n  - path: [f, x]\n    content:\n      v: [a]\n      v: [b]\n");
+        for yaml in [top, inner] {
+            let out = ledvar("canon", &[], yaml.as_bytes());
+            assert!(!out.status.success(), "duplicate key must be refused:\n{yaml}");
+        }
+    }
+
+    /// A parse error names where it happened and never echoes the input back: neither a line of the
+    /// source nor the offending value.
+    #[test]
+    fn a_parse_error_never_echoes_the_input() {
+        let unclosed = one_node(&format!("        - [{SECRET}\n"));
+        let wrong_type = one_node("        - a\n").replace("1718800000", SECRET);
+        for yaml in [unclosed, wrong_type] {
+            let out = ledvar("validate", &[], yaml.as_bytes());
+            let err = stderr(&out);
+            assert!(!out.status.success(), "must be refused:\n{yaml}");
+            assert!(err.contains("parsing YAML"), "must say what failed: {err}");
+            assert!(err.contains("line "), "must say where: {err}");
+            assert!(!err.contains(SECRET), "must not echo the input: {err}");
+            assert!(
+                !stdout(&out).contains(SECRET),
+                "must not echo the input on stdout"
+            );
+        }
+    }
+
+    /// Hostile documents are refused, quickly, instead of exhausting memory or the stack: an alias
+    /// bomb, absurd nesting, two documents in one file, and bytes that are not UTF-8.
+    #[test]
+    fn hostile_documents_are_refused() {
+        let mut bomb = String::from("a: &a [x, x, x, x, x, x, x, x, x]\n");
+        for (prev, this) in ('a'..'j').zip('b'..='j') {
+            let refs = vec![format!("*{prev}"); 9].join(", ");
+            bomb.push_str(&format!("{this}: &{this} [{refs}]\n"));
+        }
+        bomb.push_str(&format!("{HEADER}tree: []\nlabels: *j\n"));
+
+        let depth = 20_000;
+        let nested = format!("{HEADER}tree: {}{}\n", "[".repeat(depth), "]".repeat(depth));
+
+        let two_documents = format!("{0}---\n{0}", one_node("        - a\n"));
+
+        let mut not_utf8 = one_node("        - a\n").into_bytes();
+        not_utf8.extend_from_slice(b"extra: \"\xff\xfe\"\n");
+
+        let cases: [(&str, Vec<u8>); 4] = [
+            ("alias bomb", bomb.into_bytes()),
+            ("deep nesting", nested.into_bytes()),
+            ("two documents", two_documents.into_bytes()),
+            ("invalid UTF-8", not_utf8),
+        ];
+        for (name, yaml) in cases {
+            let out = ledvar("canon", &[], &yaml);
+            assert!(!out.status.success(), "{name} must be refused");
+            assert!(
+                stderr(&out).starts_with("error: "),
+                "{name} must fail with an error, not a crash: {}",
+                stderr(&out)
+            );
+        }
+    }
+
+    /// A large snapshot is not a hostile one. The YAML library's default budget stops at one million
+    /// parser events, which is a size, not an attack; the reader lifts it, so YAML accepts what JSON
+    /// accepts. One node with more values than that budget proves the cap is gone — while
+    /// `hostile_documents_are_refused` proves the caps that matter are not.
+    #[test]
+    fn a_document_larger_than_the_library_default_is_accepted() {
+        /// The library's default `Budget::max_events`, which this document must exceed.
+        const LIBRARY_DEFAULT_MAX_EVENTS: usize = 1_000_000;
+        let values = LIBRARY_DEFAULT_MAX_EVENTS + 1;
+
+        let mut yaml = format!("{HEADER}tree:\n  - path: [f, x]\n    content:\n      v: [");
+        for i in 0..values {
+            yaml.push_str(&format!("\"{i}\","));
+        }
+        yaml.push_str("]\n");
+
+        let out = ledvar("validate", &[], yaml.as_bytes());
+        assert!(
+            out.status.success(),
+            "a document of {values} values must be accepted: {}",
+            stderr(&out)
+        );
+        assert!(stdout(&out).contains("well-formed (1 nodes)"), "{}", stdout(&out));
+    }
+
+    /// A UTF-8 byte-order mark at the start of the file — what some editors on Windows write — is
+    /// not part of the first key.
+    #[test]
+    fn a_leading_byte_order_mark_is_ignored() {
+        let mut yaml = b"\xef\xbb\xbf".to_vec();
+        yaml.extend_from_slice(one_node("        - a\n").as_bytes());
+        let out = ledvar("validate", &[], &yaml);
+        assert!(out.status.success(), "{}", stderr(&out));
+    }
+
+    /// What is written can be read by a reader that *does* resolve types: any string such a reader
+    /// would turn into a bool, a number, a null or a date is written quoted, so the YAML this tool
+    /// emits never depends on the reader being as literal as this one.
+    #[test]
+    fn written_strings_a_reader_could_coerce_are_quoted() {
+        let ambiguous = [
+            "off",
+            "yes",
+            "true",
+            "null",
+            "~",
+            "0600",
+            "1.50",
+            "0x1F",
+            "1_000",
+            "2026-01-01",
+            "",
+        ];
+        let items: String = ambiguous.iter().map(|s| format!("        - \"{s}\"\n")).collect();
+        let out = ledvar("diff", &["--baseline", "-o", "yaml"], one_node(&items).as_bytes());
+        assert!(out.status.success(), "{}", stderr(&out));
+        let text = stdout(&out);
+        assert!(
+            text.contains("protocol_version: \"0.1.0\"\n"),
+            "the version is a string and must be written as one:\n{text}"
+        );
+        for s in ambiguous {
+            assert!(
+                text.contains(&format!("      - \"{s}\"\n")),
+                "`{s}` must be written quoted:\n{text}"
+            );
+        }
+    }
+}

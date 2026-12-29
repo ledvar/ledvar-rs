@@ -28,18 +28,19 @@ ledvar-core = { workspace = true }
 ledvar-diff = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
-# YAML is optional: the default build is JSON-only, so the archived-`serde_yaml` lineage's
-# `unsafe-libyaml` is not linked unless explicitly requested.
-serde_yaml_ng = { workspace = true, optional = true }
+# YAML is optional: the default build is JSON-only, and the YAML library and what it depends on are
+# not linked unless explicitly requested.
+serde-saphyr = { workspace = true, optional = true }
 clap = { workspace = true }
 anyhow = { workspace = true }
 
 [features]
 # Opt-in YAML input/output for the CLI (`--in yaml` / `--out yaml`). Off by default — do NOT flip it on
-# by default: (1) it pulls unsafe-libyaml (no unsafe/C in the default build), and (2) YAML 1.1 coerces
-# bare no/yes/on/off/true into booleans, but all Ledvar values are strings (SPEC §4.4) — an unquoted
-# value would change its hash. Enable it deliberately, and quote bool-ish values. See README.
-yaml = ["dep:serde_yaml_ng"]
+# by default: (1) it adds a dozen dependencies the JSON-only build does not need, and (2) a YAML reader
+# that resolves types turns bare no/yes/on/off/true into booleans, but all Ledvar values are strings
+# (SPEC §4.4) — an unquoted value would change its hash. Enable it deliberately, and quote bool-ish
+# values. See README.
+yaml = ["dep:serde-saphyr"]
 
 # Embeds the Windows .exe icon (assets/app-icon.ico) via build.rs. Windows host only — the build
 # script is a no-op elsewhere, so Linux/macOS builds don't pull or run this.
