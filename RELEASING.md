@@ -9,7 +9,9 @@ crates.io, and the `ledvar` CLI as signed binaries on GitHub.
 ## Before the pull request
 
 1. Work on a topic branch cut from `main`. Nothing lands on `main` directly.
-2. `CHANGELOG.md` has a section for the version, and the section carries the **release date**.
+2. `CHANGELOG.md` has a section for the version, the section carries the **release date**, and every
+   entry in it sits under a heading (`### Added`, `### Changed`, `### Fixed`...). Within a heading,
+   what matters most to a user comes first; housekeeping (CI, lockfile, this file) comes last.
 3. `version` in the workspace `Cargo.toml` is that version, and so are the two internal dependency
    versions next to it. Before 1.0, a breaking change or a new feature bumps the **minor**; a fix
    bumps the **patch**.
@@ -46,7 +48,9 @@ The release workflow only runs on a tag, so it is rehearsed before anything irre
     cargo publish -p ledvar-diff --locked
     cargo publish -p ledvar --locked
     ```
-    A published version cannot be replaced, only yanked. That is why the rehearsal comes first.
+    A published version cannot be replaced, only yanked. That is why the rehearsal comes first. If a
+    command ends in a network error after `Uploading`, do not run it again: check crates.io first —
+    the upload may have arrived and only the answer been lost.
 
 ## Publishing the binaries
 
