@@ -33,7 +33,7 @@ the **patch** for fixes.
 - **`SECURITY.md` no longer says the default build has no `unsafe`.** That was true of this project's
   own code — all three crates forbid it — and not of its dependencies, which use `unsafe` internally.
   The section now states only what is checked on every change: the compiler forbids `unsafe` in this
-  project's code, CI fails if any dependency compiles C or links a native library, and the behaviour
+  project's code, CI fails if any dependency compiles C or brings a native library of its own, and the behaviour
   promised for YAML input is pinned by tests. It says plainly that the dependencies are not audited
   here, and that enabling the `yaml` feature is a choice made with its dependency tree in view.
   Nothing in the build changed; the statement did.

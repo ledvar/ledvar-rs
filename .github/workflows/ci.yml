@@ -31,7 +31,9 @@ jobs:
       - name: Test (all features)
         run: cargo test --workspace --all-features
       - name: No C in the build
-        # SECURITY.md says no C is compiled into the build and no dependency links a native library.
+        # SECURITY.md says no C is compiled into the build and no dependency brings a native library of
+        # its own. (Bindings to the operating system's libraries — `libc`, `windows-sys` — are not
+        # that, and are not what this looks for.)
         # Nothing but this step makes that true tomorrow: a dependency update can bring either in
         # without a line of this repository changing. Every feature and every platform is looked at,
         # not only what this runner would build.
@@ -42,7 +44,7 @@ jobs:
           native_links=$(cargo metadata --format-version 1 --all-features --locked \
             | jq -r '.packages[] | select(.links != null) | "\(.name) links \(.links)"')
           if [ -n "$c_build_tools$native_links" ]; then
-            echo "::error::the dependency tree compiles C or links a native library — SECURITY.md says it does not"
+            echo "::error::a dependency compiles C or brings a native library of its own — SECURITY.md says none does"
             printf '%s\n' "$c_build_tools" "$native_links"
             exit 1
           fi
