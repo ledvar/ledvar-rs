@@ -5,6 +5,16 @@ in lock-step) are documented here. The format follows [Keep a Changelog](https:/
 This project uses pre-1.0 SemVer (`0.y.z`): the **minor** bumps for features or breaking changes,
 the **patch** for fixes.
 
+## [Unreleased]
+
+### Fixed
+- **The Windows release archive now ships its text files with the same line endings as every other
+  archive.** The `.zip` is built on a Windows runner, where git converted `LICENSE`, `NOTICE`,
+  `README.md` and `CHANGELOG.md` to Windows line endings (CRLF) on checkout. The text read the same,
+  but the files were not byte-identical to the ones in the repository and in the other archives, so
+  their checksums differed — `LICENSE` did not match the official Apache License 2.0 file. A
+  `.gitattributes` now keeps text files in LF on every platform. The binary was never affected.
+
 ## [0.1.2] — 2026-12-29
 
 ### Fixed
